@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialState, createRng } from '@backgammon/core';
-import { BackgammonHost, parseGameState, parseHostSnapshot } from '../src/index.js';
+import { BackgammonHost, RefusedAction, parseGameState, parseHostSnapshot } from '../src/index.js';
 
 const newHost = (seating = [0, 1], seed = 7) =>
   new BackgammonHost({ seating, config: { startingPlayer: 'white' }, rng: createRng(seed) });
@@ -28,6 +28,22 @@ describe('BackgammonHost', () => {
   it('rejects actions from the seat not on roll', () => {
     const host = newHost();
     expect(() => host.applyAction(1, { type: 'roll' })).toThrow(/not your turn/);
+  });
+
+  it('throws the referee’s refusal along with its message, and keeps seats to itself', () => {
+    const host = newHost();
+    const refusal = (() => {
+      try {
+        host.applyAction(1, { type: 'roll' });
+      } catch (e) {
+        return e;
+      }
+    })();
+    expect(refusal).toBeInstanceOf(RefusedAction);
+    expect(refusal).toMatchObject({ refusal: 'notYourTurn', message: 'not your turn' });
+    // Not a refusal: the referee rules on players, and a seat outside the room is not one.
+    expect(() => host.applyAction(7, { type: 'roll' })).toThrow(/unknown seat 7/);
+    expect(() => host.applyAction(7, { type: 'roll' })).not.toThrow(RefusedAction);
   });
 
   it('rejects an illegal move', () => {

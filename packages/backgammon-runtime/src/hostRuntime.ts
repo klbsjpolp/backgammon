@@ -1,18 +1,36 @@
-import type { GameState, Player, Rng } from '@backgammon/core';
-import {
-  canDouble,
-  canUndo,
-  createInitialState,
-  currentLegalMoves,
-  offerDouble,
-  opponent,
-  playMove,
-  respondDouble,
-  roll,
-  undoMove,
-} from '@backgammon/core';
-import type { BackgammonAction, BackgammonGameConfig } from './actionSchema.js';
+import type { Action, GameState, Player, Refusal, Rng } from '@backgammon/core';
+import { createInitialState, playAction } from '@backgammon/core';
+import type { BackgammonGameConfig } from './actionSchema.js';
 import { serializeView, type BackgammonView } from './views.js';
+
+/**
+ * The words each refusal has always been thrown with. Guests and tests match on
+ * them, so they outlived the checks that used to produce them in this file.
+ */
+const REFUSAL_MESSAGES: Record<Refusal, string> = {
+  notYourTurn: 'not your turn',
+  cannotRollNow: 'cannot roll right now',
+  cannotMoveNow: 'cannot move right now',
+  illegalMove: 'illegal move',
+  nothingToUndo: 'nothing to undo',
+  cannotDouble: 'cannot double',
+  noDoubleToRespondTo: 'no double to respond to',
+  notYourDoubleToAnswer: 'not your double to answer',
+};
+
+/**
+ * An action the referee refused. Carries the refusal itself, not only its
+ * message, so a caller can say which rule was broken without parsing English.
+ */
+export class RefusedAction extends Error {
+  readonly refusal: Refusal;
+
+  constructor(refusal: Refusal) {
+    super(REFUSAL_MESSAGES[refusal]);
+    this.name = 'RefusedAction';
+    this.refusal = refusal;
+  }
+}
 
 export interface HostSnapshot {
   state: GameState;
@@ -36,7 +54,7 @@ export interface HostOptions {
 
 /**
  * Host-authoritative backgammon runtime (seat 0 in an online room). Owns the
- * canonical {@link GameState}, maps seats to colors, validates and applies the
+ * canonical {@link GameState}, maps seats to colors, has core's referee rule on the
  * actions relayed from each seat, and produces a per-seat {@link BackgammonView}.
  * Dice are rolled here so a guest can never forge them.
  */
@@ -82,45 +100,17 @@ export class BackgammonHost {
     return serializeView(this.state, player);
   }
 
-  /** Validate and apply an action from a seat. Throws on any illegal action. */
-  applyAction(seatIndex: number, action: BackgammonAction): void {
+  /**
+   * Rule on an action from a seat and apply it. Throws {@link RefusedAction} when
+   * the referee refuses it, and a plain error for a seat that is not in play —
+   * seats are the host's business, not the referee's.
+   */
+  applyAction(seatIndex: number, action: Action): void {
     const player = this.seatToPlayer.get(seatIndex);
     if (!player) throw new Error(`unknown seat ${seatIndex}`);
-
-    switch (action.type) {
-      case 'roll': {
-        this.requireTurn(player);
-        if (this.state.phase !== 'rolling') throw new Error('cannot roll right now');
-        this.state = roll(this.state, this.rng);
-        return;
-      }
-      case 'move': {
-        this.requireTurn(player);
-        if (this.state.phase !== 'moving') throw new Error('cannot move right now');
-        const legal = currentLegalMoves(this.state).find(
-          (m) => m.from === action.from && m.to === action.to && m.die === action.die,
-        );
-        if (!legal) throw new Error('illegal move');
-        this.state = playMove(this.state, legal);
-        return;
-      }
-      case 'undo': {
-        if (!canUndo(this.state, player)) throw new Error('nothing to undo');
-        this.state = undoMove(this.state);
-        return;
-      }
-      case 'offerDouble': {
-        if (!canDouble(this.state, player)) throw new Error('cannot double');
-        this.state = offerDouble(this.state);
-        return;
-      }
-      case 'respondDouble': {
-        if (this.state.phase !== 'doubleOffered') throw new Error('no double to respond to');
-        if (this.state.doubleOfferedBy !== opponent(player)) throw new Error('not your double to answer');
-        this.state = respondDouble(this.state, action.accept);
-        return;
-      }
-    }
+    const ruling = playAction(this.state, player, action, this.rng);
+    if (!ruling.ok) throw new RefusedAction(ruling.refusal);
+    this.state = ruling.state;
   }
 
   snapshot(): HostSnapshot {
@@ -176,9 +166,5 @@ export class BackgammonHost {
       this.seatToPlayer.set(seatIndex, player);
       this.playerToSeat.set(player, seatIndex);
     }
-  }
-
-  private requireTurn(player: Player): void {
-    if (this.state.turn !== player) throw new Error('not your turn');
   }
 }
