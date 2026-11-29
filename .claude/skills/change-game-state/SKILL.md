@@ -1,6 +1,6 @@
 ---
 name: change-game-state
-description: Add or change a field on GameState, BackgammonAction or HostSnapshot without breaking online play between mismatched versions. Use when touching core's types.ts, runtime's stateSchema.ts / actionSchema.ts, or when a guest's board freezes or a frame is dropped.
+description: Add or change a field on GameState, Action or HostSnapshot without breaking online play between mismatched versions. Use when touching core's types.ts, runtime's stateSchema.ts / actionSchema.ts, or when a guest's board freezes or a frame is dropped.
 ---
 
 # Changing what goes over the wire
@@ -52,9 +52,13 @@ the host it was. Preserve that ordering.
 
 ## Actions are the other direction
 
-`actionSchema.ts` guards what a guest sends to the host. The host validates and applies through `playMove` (never
-`applyLegalMove`) and rolls all dice itself, so a guest cannot forge a roll. Anything you add to `BackgammonAction`
-gets the same treatment: parse it, then check it against the legal set before it touches the state.
+`actionSchema.ts` guards what a guest sends to the host; the action itself is core's `Action`, and
+`actionSchemaMatchesCore` fails the build if the schema and the type differ in either direction. The host hands what
+parses to core's referee (`playAction`) and rolls all dice itself, so a guest cannot forge a roll. Anything you add to
+`Action` gets a case in the referee, a row in its legality table (`packages/backgammon-core/tests/referee.test.ts`),
+and a field in `Allowed` if a control has to know about it. An older host fails to parse an action it has never
+heard of and warns about it, so a guest must not offer it to one — gate the control on something only a new host
+sends, as undo waits on `played`.
 
 ## Tests
 
