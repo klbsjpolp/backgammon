@@ -473,6 +473,19 @@ describe('useOnlineGame', () => {
     expect(result.current.error).toMatch(/perdue/i);
   });
 
+  it('allows nothing while the connection is down, the cube included', async () => {
+    const { result } = renderHook(() => useOnlineGame());
+    await startGame(result, 0);
+    // White on roll with the cube in the middle: a roll and a double are both on.
+    expect(result.current.allowed).toMatchObject({ roll: true, double: true });
+
+    act(() => socket().onclose?.());
+
+    expect(result.current.allowed).toEqual({ roll: false, double: false, undo: false, respond: false, moves: [] });
+    act(() => result.current.double());
+    expect(result.current.state?.phase).toBe('rolling');
+  });
+
   it('reports a socket that errors without closing', async () => {
     // `onerror` fires on its own when the handshake is refused — a proxy, a
     // captive portal — and `onclose` may never follow, so this is the only
