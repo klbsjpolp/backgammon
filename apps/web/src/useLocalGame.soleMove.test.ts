@@ -1,20 +1,17 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { BAR, type GameState } from '@backgammon/core';
+import { BAR } from '@backgammon/core';
+import { riggedDice } from '@/testing/localGame';
+import { useLocalGame } from './useLocalGame';
 
 /**
  * The shortcut only says anything on a board where one point has a single move
- * and another has a choice, so the dice are fixed rather than rolled. From the
+ * and another has a choice, so the dice are rigged rather than rolled. From the
  * opening position 6-5 is exactly that board for white: the back checker on 24
  * can only run to 18 (the 5 lands on black's five-prime), while the midpoint can
  * play either die.
  */
-vi.mock('@backgammon/core', async (importOriginal) => {
-  const core = await importOriginal<typeof import('@backgammon/core')>();
-  return { ...core, roll: (state: GameState) => core.applyRoll(state, [6, 5]) };
-});
-
-const { useLocalGame } = await import('./useLocalGame');
+const dice = { rng: riggedDice(6, 5) };
 
 describe('useLocalGame — a point with one move', () => {
   beforeEach(() => {
@@ -28,7 +25,7 @@ describe('useLocalGame — a point with one move', () => {
   });
 
   it('plays it outright, spending the die the second click would have', () => {
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalGame(dice));
     act(() => result.current.rollDice());
 
     act(() => result.current.playOnlyMove(23));
@@ -41,7 +38,7 @@ describe('useLocalGame — a point with one move', () => {
   });
 
   it('leaves a point that offers a choice to the two clicks', () => {
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalGame(dice));
     act(() => result.current.rollDice());
     const rolled = result.current.state;
 
@@ -53,7 +50,7 @@ describe('useLocalGame — a point with one move', () => {
   });
 
   it('does nothing off a point with no move at all, or before the dice are rolled', () => {
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalGame(dice));
     const unrolled = result.current.state;
 
     act(() => result.current.playOnlyMove(23));

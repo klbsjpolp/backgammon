@@ -69,21 +69,21 @@ describe('useLocalGame', () => {
     const { result } = renderHook(() => useLocalGame());
     act(() => result.current.rollDice());
     const rolled = result.current.state;
-    expect(result.current.isHumanMoving).toBe(true);
-    expect(result.current.canHumanUndo).toBe(false);
+    expect(result.current.allowed.moves.length).toBeGreaterThan(0);
+    expect(result.current.allowed.undo).toBe(false);
     // Nothing played yet, so there is nothing to take back.
     act(() => result.current.undo());
     expect(result.current.state).toBe(rolled);
 
     const move = result.current.legalMoves[0];
     act(() => result.current.moveChecker(move.from, move.to));
-    expect(result.current.canHumanUndo).toBe(true);
+    expect(result.current.allowed.undo).toBe(true);
 
     act(() => result.current.selectFrom(result.current.selectableFroms[0]));
     act(() => result.current.undo());
     expect(result.current.state).toEqual(rolled);
     expect(result.current.selectedFrom).toBeNull();
-    expect(result.current.canHumanUndo).toBe(false);
+    expect(result.current.allowed.undo).toBe(false);
   });
 
   it('clears a selection that is neither a target nor another source', () => {
@@ -135,11 +135,11 @@ describe('useLocalGame', () => {
 
   it('answers a human double instead of blindly taking it', async () => {
     const { result } = renderHook(() => useLocalGame());
-    expect(result.current.canHumanDouble).toBe(true);
+    expect(result.current.allowed.double).toBe(true);
 
     act(() => result.current.double());
     expect(result.current.state.phase).toBe('doubleOffered');
-    expect(result.current.doubleToYou).toBe(false);
+    expect(result.current.allowed.respond).toBe(false);
 
     await runAi();
 
@@ -147,7 +147,7 @@ describe('useLocalGame', () => {
     // the cube ends up on its side at 2.
     expect(result.current.state.cube).toEqual({ value: 2, owner: 'black' });
     expect(result.current.state.phase).toBe('rolling');
-    expect(result.current.canHumanDouble).toBe(false);
+    expect(result.current.allowed.double).toBe(false);
   });
 
   it('resets the board on a new game', () => {

@@ -1,18 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
+import { allowedFor } from '@backgammon/core';
+import { scriptedAi } from '@/testing/localGame';
+import { useLocalGame } from './useLocalGame';
 
 /**
  * The cube *decisions* are core's job and are tested there. What this file
  * covers is the hook wiring around them: that a decision to double actually
- * reaches the board, and that the human can answer it either way. So the
- * strategy is stubbed to a fixed answer and only the plumbing is exercised.
+ * reaches the board, and that the human can answer it either way. So the AI is
+ * scripted to double whenever the referee lets it, and only the plumbing is
+ * exercised.
  */
-vi.mock('@backgammon/core', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@backgammon/core')>()),
-  shouldDouble: vi.fn(() => true),
-}));
-
-const { useLocalGame } = await import('./useLocalGame');
+const alwaysDoubles = {
+  ai: scriptedAi((state, player) => (allowedFor(state, player).double ? { type: 'offerDouble' } : undefined)),
+};
 
 const runAi = async () => {
   await act(async () => {
@@ -43,22 +44,22 @@ describe('useLocalGame — AI cube offers', () => {
     vi.useRealTimers();
   });
 
-  it('offers a double instead of rolling when the strategy says to', async () => {
-    const { result } = renderHook(() => useLocalGame());
+  it('offers a double instead of rolling when the AI says to', async () => {
+    const { result } = renderHook(() => useLocalGame(alwaysDoubles));
     passTurnToAi(result);
 
     await runAi();
 
     expect(result.current.state.phase).toBe('doubleOffered');
     expect(result.current.state.doubleOfferedBy).toBe('black');
-    expect(result.current.doubleToYou).toBe(true);
+    expect(result.current.allowed.respond).toBe(true);
     // The offer waits on the human — the AI does not answer for them.
     await runAi();
     expect(result.current.state.phase).toBe('doubleOffered');
   });
 
   it('doubles the cube and hands it to the human on take', async () => {
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalGame(alwaysDoubles));
     passTurnToAi(result);
     await runAi();
 
@@ -66,11 +67,11 @@ describe('useLocalGame — AI cube offers', () => {
 
     expect(result.current.state.cube).toEqual({ value: 2, owner: 'white' });
     expect(result.current.state.phase).toBe('rolling');
-    expect(result.current.doubleToYou).toBe(false);
+    expect(result.current.allowed.respond).toBe(false);
   });
 
   it('ends the game in the AI favour on drop, conceding the current stake', async () => {
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalGame(alwaysDoubles));
     passTurnToAi(result);
     await runAi();
 
@@ -81,7 +82,7 @@ describe('useLocalGame — AI cube offers', () => {
   });
 
   it('ignores a response to the human own offer', () => {
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalGame(alwaysDoubles));
 
     act(() => result.current.double());
     expect(result.current.state.doubleOfferedBy).toBe('white');

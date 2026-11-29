@@ -133,11 +133,11 @@ export const LocalPanel = ({ applyPendingUpdate, onHeaderActionChange }: LocalPa
                 newGameButton
               ) : (
                 <TurnControls
-                  canRoll={game.canRoll}
-                  canDouble={game.canHumanDouble}
-                  isMoving={game.isHumanMoving}
-                  canUndo={game.canHumanUndo}
-                  isDoubleToYou={game.doubleToYou}
+                  canRoll={game.allowed.roll}
+                  canDouble={game.allowed.double}
+                  isMoving={game.allowed.moves.length > 0}
+                  canUndo={game.allowed.undo}
+                  isDoubleToYou={game.allowed.respond}
                   isHolding={game.selectedFrom !== null}
                   autoRoll={game.autoRoll}
                   onRoll={game.rollDice}

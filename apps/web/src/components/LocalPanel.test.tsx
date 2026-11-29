@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { createInitialState, type GameState } from '@backgammon/core';
+import { createInitialState, type Allowed, type GameState } from '@backgammon/core';
 import { HeaderSlotContext } from '@/headerSlot';
 import type { LocalGame } from '@/useLocalGame';
 import { useLocalGame } from '@/useLocalGame';
@@ -10,6 +10,15 @@ vi.mock('@/useLocalGame', () => ({ useLocalGame: vi.fn() }));
 
 const useLocalGameMock = vi.mocked(useLocalGame);
 
+const may = (allowed: Partial<Allowed> = {}): Allowed => ({
+  roll: false,
+  double: false,
+  undo: false,
+  respond: false,
+  moves: [],
+  ...allowed,
+});
+
 const baseGame = (): LocalGame => ({
   state: createInitialState('white'),
   you: 'white',
@@ -18,11 +27,7 @@ const baseGame = (): LocalGame => ({
   selectedFrom: null,
   targets: [],
   isHumanTurn: true,
-  canRoll: true,
-  canHumanDouble: true,
-  isHumanMoving: false,
-  canHumanUndo: false,
-  doubleToYou: false,
+  allowed: may({ roll: true, double: true }),
   autoRoll: false,
   setAutoRoll: vi.fn(),
   newGame: vi.fn(),
@@ -103,12 +108,12 @@ describe('LocalPanel', () => {
   });
 
   it('disables roll when it is not your turn', () => {
-    renderPanel({ state: createInitialState('black'), isHumanTurn: false, canRoll: false });
+    renderPanel({ state: createInitialState('black'), isHumanTurn: false, allowed: may() });
     expect(screen.getByRole<HTMLButtonElement>('button', { name: /^lancer$/i }).disabled).toBe(true);
   });
 
   it('disables double when the cube is not yours to turn', () => {
-    renderPanel({ canHumanDouble: false });
+    renderPanel({ allowed: may({ roll: true }) });
     expect(screen.getByRole<HTMLButtonElement>('button', { name: /^doubler$/i }).disabled).toBe(true);
   });
 
@@ -119,7 +124,7 @@ describe('LocalPanel', () => {
       doubleOfferedBy: 'black',
       cube: { value: 2, owner: 'black' },
     };
-    const game = renderPanel({ state: offered, doubleToYou: true, isHumanTurn: false });
+    const game = renderPanel({ state: offered, allowed: may({ respond: true }), isHumanTurn: false });
 
     expect(
       screen.getByText(/IA propose un doublement — prenez à ×4 ou refusez/i, { ignore: '.sr-only' }),
@@ -132,7 +137,7 @@ describe('LocalPanel', () => {
 
   it('does not offer take and drop for your own double', () => {
     const offered: GameState = { ...createInitialState('white'), phase: 'doubleOffered', doubleOfferedBy: 'white' };
-    renderPanel({ state: offered, doubleToYou: false });
+    renderPanel({ state: offered, allowed: may() });
 
     // Your own offer: named as yours, and without the stake — you are not the
     // one deciding about it.
