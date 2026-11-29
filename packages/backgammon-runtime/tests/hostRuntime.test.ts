@@ -1,27 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { createInitialState, createRng } from '@backgammon/core';
+import { allowedFor, createInitialState, createRng } from '@backgammon/core';
 import { BackgammonHost, RefusedAction, parseGameState, parseHostSnapshot } from '../src/index.js';
 
 const newHost = (seating = [0, 1], seed = 7) =>
   new BackgammonHost({ seating, config: { startingPlayer: 'white' }, rng: createRng(seed) });
 
+/** What the referee allows the player on `seat`, on the host's current board — what that seat's guest would read. */
+const allowedOn = (host: BackgammonHost, seat: number) => allowedFor(host.getState(), host.playerForSeat(seat)!);
+
 describe('BackgammonHost', () => {
   it('maps seats to colors in seating order', () => {
     const host = newHost([3, 5]);
-    expect(host.viewFor(3).you).toBe('white');
-    expect(host.viewFor(5).you).toBe('black');
+    expect(host.playerForSeat(3)).toBe('white');
+    expect(host.playerForSeat(5)).toBe('black');
     expect(host.currentSeatIndex()).toBe(3); // white starts
   });
 
   it('rolls authoritatively and accepts a legal move from the seat on roll', () => {
     const host = newHost();
     host.applyAction(0, { type: 'roll' });
-    const view = host.viewFor(0);
-    expect(view.yourTurn).toBe(true);
-    expect(view.state.phase).toBe('moving');
-    expect(view.legalMoves.length).toBeGreaterThan(0);
+    expect(host.getState().phase).toBe('moving');
+    const { moves } = allowedOn(host, 0);
+    expect(moves.length).toBeGreaterThan(0);
 
-    const move = view.legalMoves[0];
+    const move = moves[0];
     expect(() => host.applyAction(0, { type: 'move', from: move.from, to: move.to, die: move.die })).not.toThrow();
   });
 
@@ -73,7 +75,7 @@ describe('BackgammonHost', () => {
     host.applyAction(0, { type: 'roll' });
     let guard = 0;
     while (host.getState().turn === 'white' && host.getState().phase === 'moving' && guard++ < 10) {
-      const move = host.viewFor(0).legalMoves[0];
+      const move = allowedOn(host, 0).moves[0];
       host.applyAction(0, { type: 'move', from: move.from, to: move.to, die: move.die });
     }
     expect(host.getState().turn).toBe('black');
@@ -91,7 +93,7 @@ describe('BackgammonHost', () => {
     const restored = new BackgammonHost({ seating: [0, 1], rng: createRng(1) });
     restored.restore(snap);
     expect(restored.getState()).toEqual(host.getState());
-    expect(restored.viewFor(0).legalMoves).toEqual(host.viewFor(0).legalMoves);
+    expect(allowedOn(restored, 0).moves).toEqual(allowedOn(host, 0).moves);
   });
 
   it('restores the seating from the snapshot, not the instance it is restored into', () => {
@@ -118,7 +120,7 @@ describe('BackgammonHost', () => {
     const takeover = new BackgammonHost({ seating: [0, 1], rng: createRng(1) });
     takeover.restore(snap);
     expect(takeover.playerForSeat(2)).toBe('white');
-    expect(takeover.viewFor(2).legalMoves).toEqual(host.viewFor(2).legalMoves);
+    expect(allowedOn(takeover, 2).moves).toEqual(allowedOn(host, 2).moves);
   });
 
   it('rejects a malformed snapshot', () => {
@@ -188,7 +190,7 @@ describe('taking a move back online', () => {
     const rolled = host.getState();
     expect(() => host.applyAction(0, { type: 'undo' })).toThrow(/nothing to undo/);
 
-    const move = host.viewFor(0).legalMoves[0];
+    const move = allowedOn(host, 0).moves[0];
     host.applyAction(0, { type: 'move', from: move.from, to: move.to, die: move.die });
     expect(() => host.applyAction(1, { type: 'undo' })).toThrow(/not your turn|nothing to undo/);
 
@@ -199,7 +201,7 @@ describe('taking a move back online', () => {
   it('relays the log so a guest can offer undo, and survives a snapshot with it', () => {
     const host = newHost();
     host.applyAction(0, { type: 'roll' });
-    const move = host.viewFor(0).legalMoves[0];
+    const move = allowedOn(host, 0).moves[0];
     host.applyAction(0, { type: 'move', from: move.from, to: move.to, die: move.die });
 
     const wire = JSON.parse(JSON.stringify(host.getState())) as unknown;

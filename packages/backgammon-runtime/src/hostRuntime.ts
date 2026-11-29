@@ -1,7 +1,6 @@
 import type { Action, GameState, Player, Refusal, Rng } from '@backgammon/core';
 import { createInitialState, playAction } from '@backgammon/core';
 import type { BackgammonGameConfig } from './actionSchema.js';
-import { serializeView, type BackgammonView } from './views.js';
 
 /**
  * The words each refusal has always been thrown with. Guests and tests match on
@@ -55,8 +54,9 @@ export interface HostOptions {
 /**
  * Host-authoritative backgammon runtime (seat 0 in an online room). Owns the
  * canonical {@link GameState}, maps seats to colors, has core's referee rule on the
- * actions relayed from each seat, and produces a per-seat {@link BackgammonView}.
- * Dice are rolled here so a guest can never forge them.
+ * actions relayed from each seat. Dice are rolled here so a guest can never
+ * forge them. What a seat may do is not the host's to say: a guest asks core's
+ * `allowedFor` of the board it was sent, the same ruling the host then makes.
  */
 export class BackgammonHost {
   private state: GameState;
@@ -92,12 +92,6 @@ export class BackgammonHost {
   /** Seat index of the player currently on roll. */
   currentSeatIndex(): number {
     return this.playerToSeat.get(this.state.turn)!;
-  }
-
-  viewFor(seatIndex: number): BackgammonView {
-    const player = this.seatToPlayer.get(seatIndex);
-    if (!player) throw new Error(`unknown seat ${seatIndex}`);
-    return serializeView(this.state, player);
   }
 
   /**
