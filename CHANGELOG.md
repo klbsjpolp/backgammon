@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [1.11.13](https://github.com/klbsjpolp/backgammon/compare/v1.11.12...v1.11.13) (2026-11-29)
+
+### Bug Fixes
+
+* **web:** turn off the cube while the online game is disconnected ([986222a](https://github.com/klbsjpolp/backgammon/commit/986222aaba226e1dd7fc6dae1d065b8d8e7051fc))
+* **web:** warn about a refused action instead of keeping its english message ([38f90db](https://github.com/klbsjpolp/backgammon/commit/38f90dbb21c716e6baaafb0fca913ad1eec8463f))
+
 ## [1.11.12](https://github.com/klbsjpolp/backgammon/compare/v1.11.11...v1.11.12) (2026-11-25)
 
 ## [1.11.11](https://github.com/klbsjpolp/backgammon/compare/v1.11.10...v1.11.11) (2026-11-24)
