@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { createInitialState, applyRoll, type GameState } from '@backgammon/core';
+import { allowedFor, createInitialState, applyRoll, type GameState } from '@backgammon/core';
 import { HeaderSlotContext } from '@/headerSlot';
 import type { OnlineGame, OnlineStatus } from '@/online/useOnlineGame';
 import { useOnlineGame } from '@/online/useOnlineGame';
@@ -16,7 +16,6 @@ const baseGame = (): OnlineGame => ({
   session: null,
   room: null,
   myPlayer: null,
-  view: null,
   state: null,
   selectableFroms: [],
   selectedFrom: null,
@@ -28,10 +27,8 @@ const baseGame = (): OnlineGame => ({
   leave: vi.fn(),
   autoRoll: false,
   setAutoRoll: vi.fn(),
-  canRoll: false,
+  allowed: { roll: false, double: false, undo: false, respond: false, moves: [] },
   rollDice: vi.fn(),
-  isMoving: false,
-  canUndo: false,
   undo: vi.fn(),
   clickPoint: vi.fn(),
   playOnlyMove: vi.fn(),
@@ -73,15 +70,18 @@ const room = (readyStates: ('ready' | 'never-ready')[]) => ({
   version: 1,
 });
 
-const playing = (overrides: Partial<OnlineGame> = {}): Partial<OnlineGame> => ({
-  status: 'playing',
-  session: session(1),
-  myPlayer: 'black',
-  state: createInitialState('black'),
-  view: { state: createInitialState('black'), you: 'black', yourTurn: true, legalMoves: [] },
-  canRoll: true,
-  ...overrides,
-});
+/** Black's seat in a game under way, allowed whatever the referee allows black on `state`. */
+const playing = (overrides: Partial<OnlineGame> = {}): Partial<OnlineGame> => {
+  const state = overrides.state ?? createInitialState('black');
+  return {
+    status: 'playing',
+    session: session(1),
+    myPlayer: 'black',
+    state,
+    allowed: allowedFor(state, 'black'),
+    ...overrides,
+  };
+};
 
 beforeEach(() => {
   useOnlineGameMock.mockReset();
@@ -177,8 +177,6 @@ describe('OnlinePanel', () => {
       renderPanel(
         playing({
           state: notYours,
-          view: { state: notYours, you: 'black', yourTurn: false, legalMoves: [] },
-          canRoll: false,
         }),
       );
       expect(screen.getByRole<HTMLButtonElement>('button', { name: /^lancer$/i }).disabled).toBe(true);
@@ -192,21 +190,19 @@ describe('OnlinePanel', () => {
 
     it('disables double when the opponent owns the cube', () => {
       const owned: GameState = { ...createInitialState('black'), cube: { value: 2, owner: 'white' } };
-      renderPanel(playing({ state: owned, view: { state: owned, you: 'black', yourTurn: true, legalMoves: [] } }));
+      renderPanel(playing({ state: owned }));
       expect(screen.getByRole<HTMLButtonElement>('button', { name: /^doubler$/i }).disabled).toBe(true);
     });
 
     it('cannot double in the middle of a move', () => {
       const moving = applyRoll(createInitialState('black'), [3, 1]);
-      renderPanel(playing({ state: moving, view: { state: moving, you: 'black', yourTurn: true, legalMoves: [] } }));
+      renderPanel(playing({ state: moving }));
       expect(screen.getByRole<HTMLButtonElement>('button', { name: /^doubler$/i }).disabled).toBe(true);
     });
 
     it('offers take and drop only to the seat the double was aimed at', () => {
       const offered: GameState = { ...createInitialState('black'), phase: 'doubleOffered', doubleOfferedBy: 'white' };
-      const game = renderPanel(
-        playing({ state: offered, view: { state: offered, you: 'black', yourTurn: false, legalMoves: [] } }),
-      );
+      const game = renderPanel(playing({ state: offered }));
 
       fireEvent.click(screen.getByRole('button', { name: /prendre/i }));
       expect(game.respond).toHaveBeenCalledWith(true);
@@ -216,7 +212,7 @@ describe('OnlinePanel', () => {
 
     it('hides take and drop from the seat that offered the double', () => {
       const offered: GameState = { ...createInitialState('black'), phase: 'doubleOffered', doubleOfferedBy: 'black' };
-      renderPanel(playing({ state: offered, view: { state: offered, you: 'black', yourTurn: false, legalMoves: [] } }));
+      renderPanel(playing({ state: offered }));
       expect(screen.queryByRole('button', { name: /prendre/i })).toBeNull();
     });
 
@@ -227,7 +223,7 @@ describe('OnlinePanel', () => {
         result: { winner: 'black', kind: 'gammon', points: 4, cubeValue: 2 },
       };
       renderPanel({
-        ...playing({ state: won, view: { state: won, you: 'black', yourTurn: false, legalMoves: [] } }),
+        ...playing({ state: won }),
         status: 'gameOver',
       });
       expect(screen.getByText(/vous gagnez un gammon \(×2\) — 4 points/i, { ignore: '.sr-only' })).toBeDefined();

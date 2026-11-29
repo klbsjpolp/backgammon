@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { canDouble, opponent } from '@backgammon/core';
 import { Board, type BoardController } from '@/components/Board';
 import { Button, ConfirmButton } from '@/components/Button';
 import { Controls, GameLayout, ShortcutHint } from '@/components/GameLayout';
@@ -198,9 +197,6 @@ export const OnlinePanel = ({ applyPendingUpdate, onBusyChange, onLeaveActionCha
     moveChecker: g.moveChecker,
   };
 
-  const doubleToMe =
-    state.phase === 'doubleOffered' && g.myPlayer != null && state.doubleOfferedBy === opponent(g.myPlayer);
-
   return (
     <>
       {/* Outside `GameLayout`, and so outside the layout it chooses — see
@@ -225,11 +221,11 @@ export const OnlinePanel = ({ applyPendingUpdate, onBusyChange, onLeaveActionCha
           <Controls
             primary={
               <TurnControls
-                canRoll={g.canRoll}
-                canDouble={g.myPlayer != null && canDouble(state, g.myPlayer)}
-                isMoving={g.isMoving}
-                canUndo={g.canUndo}
-                isDoubleToYou={doubleToMe}
+                canRoll={g.allowed.roll}
+                canDouble={g.allowed.double}
+                isMoving={g.allowed.moves.length > 0}
+                canUndo={g.allowed.undo}
+                isDoubleToYou={g.allowed.respond}
                 isHolding={g.selectedFrom !== null}
                 autoRoll={g.autoRoll}
                 onRoll={g.rollDice}

@@ -193,7 +193,7 @@ describe('useOnlineGame', () => {
     act(() => result.current.rollDice());
 
     await waitFor(() => expect(result.current.state?.phase).toBe('moving'));
-    expect(result.current.view?.yourTurn).toBe(true);
+    expect(result.current.allowed.moves.length).toBeGreaterThan(0);
     expect(result.current.selectableFroms.length).toBeGreaterThan(0);
     const view = socket().sentOfType('relay').at(-1);
     expect((view?.payload as GameState).roll).not.toBeNull();
@@ -209,7 +209,7 @@ describe('useOnlineGame', () => {
     const from = result.current.selectableFroms[0];
     act(() => result.current.clickPoint(from));
     act(() => result.current.clickPoint(result.current.targets[0]));
-    await waitFor(() => expect(result.current.canUndo).toBe(true));
+    await waitFor(() => expect(result.current.allowed.undo).toBe(true));
 
     act(() => result.current.undo());
     await waitFor(() => expect(result.current.state).toEqual(rolled));
@@ -317,7 +317,7 @@ describe('useOnlineGame', () => {
       socket().emit({ type: 'relayed', fromSeat: 0, kind: 'view', payload: moving });
 
       await waitFor(() => expect(result.current.state?.phase).toBe('moving'));
-      expect(result.current.view?.yourTurn).toBe(true);
+      expect(result.current.allowed.moves.length).toBeGreaterThan(0);
 
       const from = result.current.selectableFroms[0];
       act(() => result.current.clickPoint(from));
@@ -340,13 +340,13 @@ describe('useOnlineGame', () => {
       // A host from before undo existed sends no log, and so is never asked for
       // an action it would not understand.
       socket().emit({ type: 'relayed', fromSeat: 0, kind: 'view', payload: { ...moved, played: undefined } });
-      await waitFor(() => expect(result.current.isMoving).toBe(true));
-      expect(result.current.canUndo).toBe(false);
+      await waitFor(() => expect(result.current.allowed.moves.length).toBeGreaterThan(0));
+      expect(result.current.allowed.undo).toBe(false);
       act(() => result.current.undo());
       expect(socket().sentOfType('relay')).toHaveLength(0);
 
       socket().emit({ type: 'relayed', fromSeat: 0, kind: 'view', payload: moved });
-      await waitFor(() => expect(result.current.canUndo).toBe(true));
+      await waitFor(() => expect(result.current.allowed.undo).toBe(true));
       act(() => result.current.undo());
       expect(socket().sentOfType('relay').at(-1)).toMatchObject({ kind: 'move', payload: { type: 'undo' } });
     });
@@ -394,7 +394,7 @@ describe('useOnlineGame', () => {
         kind: 'view',
         payload: applyRoll(createInitialState('black'), [6, 5]),
       });
-      await waitFor(() => expect(result.current.view?.yourTurn).toBe(true));
+      await waitFor(() => expect(result.current.allowed.moves.length).toBeGreaterThan(0));
 
       // Black's midpoint can play either die, and picking one is picking the move.
       act(() => result.current.playOnlyMove(11));
