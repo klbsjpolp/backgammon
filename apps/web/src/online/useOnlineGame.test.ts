@@ -245,6 +245,68 @@ describe('useOnlineGame', () => {
     warn.mockRestore();
   });
 
+  it('answers a double the guest offered, and only when there is one to answer', async () => {
+    const { result } = renderHook(() => useOnlineGame());
+    // The guest (seat 1, black) is on roll first, and doubles.
+    await startGame(result, 0, 1);
+    const sent = socket().sentOfType('relay').length;
+    act(() => result.current.respond(true));
+    expect(result.current.state?.phase).toBe('rolling');
+    expect(socket().sentOfType('relay')).toHaveLength(sent);
+
+    socket().emit({ type: 'relayed', fromSeat: 1, kind: 'move', payload: { type: 'offerDouble' } });
+    await waitFor(() => expect(result.current.allowed.respond).toBe(true));
+    act(() => result.current.respond(true));
+
+    await waitFor(() => expect(result.current.state?.cube).toEqual({ value: 2, owner: 'white' }));
+  });
+
+  it('sends nothing for a roll or a double the record does not allow', async () => {
+    const { result } = renderHook(() => useOnlineGame());
+    await startGame(result, 0, 1);
+    const before = result.current.state;
+    const sent = socket().sent.length;
+
+    act(() => result.current.rollDice());
+    act(() => result.current.double());
+
+    expect(result.current.state).toBe(before);
+    expect(socket().sent).toHaveLength(sent);
+  });
+
+  it('warns rather than banners when its own action is refused on a board that moved on', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { result } = renderHook(() => useOnlineGame());
+    await startGame(result, 0);
+
+    // Two presses before a render: the second was allowed on the board the
+    // button was lit from, and refused on the one the first press left.
+    act(() => {
+      result.current.double();
+      result.current.double();
+    });
+
+    expect(result.current.state?.phase).toBe('doubleOffered');
+    expect(result.current.error).toBeNull();
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/our own offerDouble: cannotDouble/), {
+      type: 'offerDouble',
+    });
+    warn.mockRestore();
+  });
+
+  it('logs an action from a seat that is not in the game as an error, not a refusal', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { result } = renderHook(() => useOnlineGame());
+    await startGame(result, 0);
+    const before = result.current.state;
+
+    socket().emit({ type: 'relayed', fromSeat: 7, kind: 'move', payload: { type: 'roll' } });
+
+    expect(result.current.state).toBe(before);
+    expect(error).toHaveBeenCalledWith(expect.stringMatching(/seat 7's roll/), expect.any(Error));
+    error.mockRestore();
+  });
+
   it('refuses a snapshot it cannot parse rather than resuming from it', async () => {
     const { result } = renderHook(() => useOnlineGame());
     await startGame(result, 0);
