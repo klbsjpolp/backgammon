@@ -7,7 +7,9 @@
  * `--a` and `--b` are absolute paths to a core `src/index.ts` (pnpm runs this
  * from the package directory), and both default to this checkout. Get a base
  * with `git worktree add /tmp/base origin/main`: core has no runtime
- * dependencies, so the worktree needs no install.
+ * dependencies, so the worktree needs no install. The rules are always A's —
+ * rolls and the cube go through A's referee — so a base from before the referee
+ * existed still duels.
  */
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -40,16 +42,25 @@ const MAX_PLIES = 10_000;
 
 const playGame = (white: Engine, black: Engine, rules: Engine, rng: Core.Rng, cube: boolean): Core.GameResult => {
   const side = (player: Core.Player): Engine => (player === 'white' ? white : black);
+  // Everything but the checker play goes through the referee, as it does in the
+  // app. A refusal here is a harness bug, never a decision, so it stops the run.
+  const rule = (s: Core.GameState, player: Core.Player, action: Core.Action): Core.GameState => {
+    const ruling = rules.playAction(s, player, action, rng);
+    if (!ruling.ok) throw new Error(`the referee refused ${player}'s ${action.type}: ${ruling.refusal}`);
+    return ruling.state;
+  };
   let s = rules.createInitialState('white');
   for (let ply = 0; ply < MAX_PLIES; ply++) {
     if (s.result) return s.result;
     if (s.phase === 'rolling' && cube && side(s.turn).shouldDouble(s, s.turn)) {
       const responder = rules.opponent(s.turn);
-      s = rules.offerDouble(s);
-      s = rules.respondDouble(s, side(responder).shouldTakeDouble(s, responder));
+      s = rule(s, s.turn, { type: 'offerDouble' });
+      s = rule(s, responder, { type: 'respondDouble', accept: side(responder).shouldTakeDouble(s, responder) });
       continue;
     }
-    s = rules.roll(s, rng);
+    s = rule(s, s.turn, { type: 'roll' });
+    // A whole turn at once, from B's engine as readily as A's: the referee is
+    // only ever A's, and B may be a build from before it existed.
     if (s.phase === 'moving') s = side(s.turn).applyAiTurn(s);
   }
   throw new Error(`game did not finish within ${MAX_PLIES} plies`);
