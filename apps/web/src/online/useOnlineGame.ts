@@ -7,10 +7,9 @@ import {
   parseGameState,
   parseHostSnapshot,
   serializeView,
-  type BackgammonAction,
   type BackgammonView,
 } from '@backgammon/runtime';
-import { canDouble, canUndo, opponent, type GameState, type Player } from '@backgammon/core';
+import { canDouble, canUndo, opponent, type Action, type GameState, type Player } from '@backgammon/core';
 import { pendingNoPlay } from '@/lib/noPlay';
 import { useAutoRoll } from '@/useAutoRoll';
 import { useCheckerSelection } from '@/useCheckerSelection';
@@ -111,7 +110,7 @@ export const useOnlineGame = (): OnlineGame => {
   }, [sendRaw, sendRelay, setStatus]);
 
   const sendAction = useCallback(
-    (action: BackgammonAction) => {
+    (action: Action) => {
       if (isHostRef.current && hostRef.current && sessionRef.current) {
         try {
           hostRef.current.applyAction(sessionRef.current.seatIndex, action);

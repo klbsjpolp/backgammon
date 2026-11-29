@@ -1,8 +1,10 @@
+import type { Action } from '@backgammon/core';
 import { z } from 'zod';
 
 /**
- * The backgammon action a seat can request. Sent as the opaque `relay.move`
- * payload through the game-agnostic server; the host validates and applies it.
+ * Core's {@link Action}, as it arrives off the wire. Sent as the opaque
+ * `relay.move` payload through the game-agnostic server; the host hands what
+ * parses to the referee.
  * Dice are rolled authoritatively by the host (never trusted from a guest), so
  * the `roll` action carries no values — it is only an intent.
  */
@@ -22,7 +24,15 @@ export const backgammonActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('respondDouble'), accept: z.boolean() }),
 ]);
 
-export type BackgammonAction = z.infer<typeof backgammonActionSchema>;
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+
+/**
+ * Compile-time only: stops building the moment the schema and core's `Action`
+ * differ in either direction. One way round, the host would hand the referee
+ * a shape it has no case for; the other, a guest could build an action no host
+ * would ever parse, and it would be dropped without a word.
+ */
+export const actionSchemaMatchesCore: Same<z.infer<typeof backgammonActionSchema>, Action> = true;
 
 /** The opaque `gameConfig` carried on room creation. */
 export const backgammonGameConfigSchema = z
