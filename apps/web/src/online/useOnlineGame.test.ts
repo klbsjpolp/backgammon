@@ -228,7 +228,8 @@ describe('useOnlineGame', () => {
     expect(socket().sentOfType('setTurn').at(-1)).toMatchObject({ currentSeatIndex: 1 });
   });
 
-  it('ignores an illegal action relayed by a guest', async () => {
+  it('ignores an illegal action relayed by a guest, saying which rule it broke but not on screen', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { result } = renderHook(() => useOnlineGame());
     await startGame(result, 0, 1);
     const before = result.current.state;
@@ -238,6 +239,10 @@ describe('useOnlineGame', () => {
     socket().emit({ type: 'relayed', fromSeat: 1, kind: 'move', payload: { type: 'nonsense' } });
 
     expect(result.current.state).toEqual(before);
+    expect(result.current.error).toBeNull();
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/seat 0's roll: notYourTurn/), { type: 'roll' });
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/could not be parsed/), { type: 'nonsense' });
+    warn.mockRestore();
   });
 
   it('refuses a snapshot it cannot parse rather than resuming from it', async () => {
@@ -480,12 +485,15 @@ describe('useOnlineGame', () => {
     expect(result.current.error).toBe('Erreur de connexion.');
   });
 
-  it('reports a closed room and a rejected action', async () => {
+  it('reports a closed room, and keeps the relay’s own words about a rejected action off the screen', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { result } = renderHook(() => useOnlineGame());
     await startGame(result, 0);
 
     socket().emit({ type: 'actionRejected', code: 'not_your_turn', reason: 'not your turn' });
-    expect(result.current.error).toBe('not your turn');
+    expect(result.current.error).toBeNull();
+    expect(warn).toHaveBeenCalledWith(expect.any(String), 'not_your_turn', 'not your turn');
+    warn.mockRestore();
 
     socket().emit({ type: 'roomClosed', roomCode: 'ABCD', status: 'FINISHED' });
     expect(result.current.status).toBe('error');

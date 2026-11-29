@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PROTOCOL_VERSION, type RoomSession, type RoomSummary, type ServerMessage } from '@klbsjpolp/realtime-core';
 import {
   BackgammonHost,
+  RefusedAction,
   backgammonActionSchema,
   backgammonGameConfigSchema,
   parseGameState,
@@ -51,6 +52,24 @@ export interface OnlineGame {
   double: () => void;
   respond: (accept: boolean) => void;
 }
+
+/**
+ * An action the host would not play, from its own seat or a guest's.
+ *
+ * Kept off the screen. A control is only lit when the referee allows its action
+ * on the board this seat last saw, so a refusal means the board moved on in
+ * between — a race the next broadcast repairs — or a bug; either way there is
+ * nothing the player could do about it. The host's banner used to show the
+ * refusal's message, which is English, for the race no player can win.
+ *
+ * Still written down, with the rule that was broken: a refusal that keeps
+ * happening is a host and a guest disagreeing about the rules, and that is the
+ * kind of failure nobody notices from the board alone.
+ */
+const reportRefusal = (whose: string, action: Action, e: unknown) => {
+  if (e instanceof RefusedAction) console.warn(`The referee refused ${whose} ${action.type}: ${e.refusal}`, action);
+  else console.error(`The host could not play ${whose} ${action.type}`, e);
+};
 
 /** Before a game, or with no colour yet: nothing is anybody's to do. */
 const NOTHING_ALLOWED: Allowed = { roll: false, double: false, undo: false, respond: false, moves: [] };
@@ -111,7 +130,7 @@ export const useOnlineGame = (): OnlineGame => {
         try {
           hostRef.current.applyAction(sessionRef.current.seatIndex, action);
         } catch (e) {
-          setError(e instanceof Error ? e.message : 'Action invalide.');
+          reportRefusal('our own', action, e);
           return;
         }
         broadcastState();
@@ -152,13 +171,18 @@ export const useOnlineGame = (): OnlineGame => {
         case 'relayed': {
           if (msg.kind === 'move' && isHostRef.current && hostRef.current) {
             const parsed = backgammonActionSchema.safeParse(msg.payload);
-            if (parsed.success) {
-              try {
-                hostRef.current.applyAction(msg.fromSeat, parsed.data);
-                broadcastState();
-              } catch {
-                // Illegal relayed action — ignore; the guest's UI only offers legal ones.
-              }
+            if (!parsed.success) {
+              // A guest a release ahead of this host, sending an action this one
+              // has never heard of: the same silent incompatibility as a view
+              // that does not parse, from the other end of the wire.
+              console.warn('Dropped a relayed action that could not be parsed', msg.payload);
+              return;
+            }
+            try {
+              hostRef.current.applyAction(msg.fromSeat, parsed.data);
+              broadcastState();
+            } catch (e) {
+              reportRefusal(`seat ${msg.fromSeat}'s`, parsed.data, e);
             }
           } else if (msg.kind === 'view' && !isHostRef.current) {
             // Everything off the wire is untrusted, the host's own frames
@@ -212,7 +236,11 @@ export const useOnlineGame = (): OnlineGame => {
           return;
         }
         case 'actionRejected': {
-          setError(msg.reason);
+          // The relay's own refusal — its turn pointer, or a seat it does not
+          // recognise — in the relay's own words, which are not this app's and
+          // not French. Like the referee's, it is a sign of a bug or a race the
+          // next broadcast repairs, not something the player can act on.
+          console.warn('The relay refused an action', msg.code, msg.reason);
           return;
         }
         case 'turn':
