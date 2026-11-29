@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { createInitialState } from '@backgammon/core';
-import { riggedDice } from '@/testing/localGame';
+import { riggedDice, scriptedAi } from '@/testing/localGame';
 import { useLocalGame } from './useLocalGame';
 
 /**
@@ -12,6 +12,17 @@ import { useLocalGame } from './useLocalGame';
  * first, so the turn is always exactly two beats long.
  */
 const dice = { rng: riggedDice(3, 1) };
+
+/**
+ * The real AI, except that on white's turn it asks to roll for white — the
+ * worst a stale beat could do, and what only the referee stands in the way of.
+ * The real one would have nothing to decide there, and so would never put the
+ * referee to the test.
+ */
+const playsForWhite = {
+  ...dice,
+  ai: scriptedAi((state) => (state.turn === 'white' ? { type: 'roll' } : undefined)),
+};
 
 /** Run one beat of the AI's delayed turn — its roll, or one of its checker moves. */
 const runAi = async () => {
@@ -67,7 +78,7 @@ describe('useLocalGame — the pace of an AI turn', () => {
   });
 
   it('drops a beat that lands on a board the move was not chosen from', async () => {
-    const { result } = renderHook(() => useLocalGame(dice));
+    const { result } = renderHook(() => useLocalGame(playsForWhite));
     passTurnToAi(result);
     await runAi();
     expect(result.current.state.phase).toBe('moving');
@@ -76,8 +87,8 @@ describe('useLocalGame — the pace of an AI turn', () => {
     // before React commits either, so the effect cleanup that cancels the timer
     // has not run and the move arrives against a board it was never chosen
     // from. The referee is what makes that a no-op — its worst case is the turn
-    // having passed to the human by then, where the AI would happily pick a
-    // move for *white*, and only the ruling on it *as black's* refuses it.
+    // having passed to the human by then, where the AI asks to roll for
+    // *white*, and only the ruling on it *as black's* refuses it.
     act(() => {
       result.current.newGame();
       vi.advanceTimersByTime(2000);
