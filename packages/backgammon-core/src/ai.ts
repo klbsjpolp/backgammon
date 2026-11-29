@@ -10,6 +10,7 @@ import {
   pipCount,
 } from './board.js';
 import { applyLegalMove, canDouble, currentLegalMoves } from './game.js';
+import type { Action } from './referee.js';
 
 /**
  * Count the opponent's *direct* shots at the player's blots: for each blot, how
@@ -408,4 +409,32 @@ export const shouldTakeDouble = (state: GameState, player: Player): boolean => {
   const doubler = opponent(player);
   if (raceCube(state, doubler)) return keithDeficit(state.board, doubler) >= KEITH_TAKE;
   return winProbability(state, player) >= TAKE_POINT;
+};
+
+// --- The next decision -----------------------------------------------------
+
+/**
+ * The action the AI playing `player` would take now, or null when nothing is
+ * its to decide: the other player's turn, its own double waiting on an answer,
+ * or the game over.
+ *
+ * One move at a time, not the whole turn. A caller that plays the AI checker by
+ * checker asks again after each one, and the search from a part-played turn
+ * still reaches every continuation the first was choosing between, because the
+ * dice left are a subset of the dice it started with. There is then no plan
+ * held on the side that can disagree with the board in front of it.
+ */
+export const nextAiAction = (state: GameState, player: Player): Action | null => {
+  if (state.phase === 'doubleOffered') {
+    return state.doubleOfferedBy === opponent(player)
+      ? { type: 'respondDouble', accept: shouldTakeDouble(state, player) }
+      : null;
+  }
+  if (state.turn !== player) return null;
+  if (state.phase === 'rolling') return shouldDouble(state, player) ? { type: 'offerDouble' } : { type: 'roll' };
+  if (state.phase === 'moving') {
+    const [move] = chooseTurn(state);
+    return move ? { type: 'move', from: move.from, to: move.to, die: move.die } : null;
+  }
+  return null;
 };
