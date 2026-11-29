@@ -6,10 +6,8 @@ import {
   backgammonGameConfigSchema,
   parseGameState,
   parseHostSnapshot,
-  serializeView,
-  type BackgammonView,
 } from '@backgammon/runtime';
-import { canDouble, canUndo, opponent, type Action, type GameState, type Player } from '@backgammon/core';
+import { allowedFor, type Action, type Allowed, type GameState, type Player } from '@backgammon/core';
 import { pendingNoPlay } from '@/lib/noPlay';
 import { useAutoRoll } from '@/useAutoRoll';
 import { useCheckerSelection } from '@/useCheckerSelection';
@@ -26,7 +24,6 @@ export interface OnlineGame {
   session: RoomSession | null;
   room: RoomSummary | null;
   myPlayer: Player | null;
-  view: BackgammonView | null;
   // Board controller surface (mirrors the local game).
   state: GameState | null;
   selectableFroms: number[];
@@ -41,13 +38,9 @@ export interface OnlineGame {
   // Game actions.
   autoRoll: boolean;
   setAutoRoll: (value: boolean) => void;
-  /** We are the one who has yet to roll — what Roll and auto-roll both wait on. */
-  canRoll: boolean;
+  /** What our seat may do right now, as the referee rules it — every control reads this and nothing else. */
+  allowed: Allowed;
   rollDice: () => void;
-  /** We have rolled and are playing our dice. */
-  isMoving: boolean;
-  /** We have moved a checker this turn and the turn has not ended. */
-  canUndo: boolean;
   undo: () => void;
   clickPoint: (index: number) => void;
   playOnlyMove: (index: number) => void;
@@ -58,6 +51,9 @@ export interface OnlineGame {
   double: () => void;
   respond: (accept: boolean) => void;
 }
+
+/** Before a game, or with no colour yet: nothing is anybody's to do. */
+const NOTHING_ALLOWED: Allowed = { roll: false, double: false, undo: false, respond: false, moves: [] };
 
 export const useOnlineGame = (): OnlineGame => {
   const [status, setStatusState] = useState<OnlineStatus>('idle');
@@ -304,56 +300,63 @@ export const useOnlineGame = (): OnlineGame => {
   const isHost = session !== null && session.seatIndex === session.hostSeatIndex;
   useGameStats(isHost ? gameState : null, { mode: 'online', aiPlayer: null });
 
-  const view = useMemo<BackgammonView | null>(
-    () => (gameState && myPlayer ? serializeView(gameState, myPlayer) : null),
+  // What the referee would let our seat do, from the last board the host sent
+  // — the same ruling the host makes when the action arrives, so a control is
+  // lit exactly when the host would accept it.
+  //
+  // Only the roll and the moves wait for the connection; a roll or a move sent
+  // while it is down goes nowhere, and the selection would hold a checker that
+  // cannot be put down.
+  const ruled = useMemo(
+    () => (gameState && myPlayer ? allowedFor(gameState, myPlayer) : NOTHING_ALLOWED),
     [gameState, myPlayer],
   );
-
-  // A selection is only meaningful while it is our move, and an empty move list is
-  // what makes every part of the selection below inert when it is not.
-  const canSelect = (view?.yourTurn ?? false) && gameState?.phase === 'moving';
-  const legalMoves = useMemo(() => (canSelect ? (view?.legalMoves ?? []) : []), [canSelect, view]);
+  const connected = status === 'playing';
+  const allowed = useMemo<Allowed>(
+    () => ({ ...ruled, roll: connected && ruled.roll, moves: connected ? ruled.moves : [] }),
+    [ruled, connected],
+  );
 
   // The same selection the local game uses; only what playing a move *does*
   // differs. A guest never applies anything itself — it relays the move and waits
-  // for the host's board to come back.
-  const selection = useCheckerSelection(legalMoves, (move) =>
+  // for the host's board to come back. An empty move list is what makes every
+  // part of the selection inert when it is not our move.
+  const selection = useCheckerSelection(allowed.moves, (move) =>
     sendAction({ type: 'move', from: move.from, to: move.to, die: move.die }),
   );
 
   // One definition of "on roll", for the button, the guard and auto-roll alike —
   // the button used to carry its own, which had already drifted from this one by
-  // leaving out the status. Closing over the boolean rather than over
-  // `view`/`gameState` also keeps `rollDice` stable across the broadcasts that
-  // replace both objects without changing whose turn it is.
-  const canRoll = status === 'playing' && (view?.yourTurn ?? false) && gameState?.phase === 'rolling';
+  // leaving out the status. Closing over the boolean rather than over the state
+  // also keeps `rollDice` stable across the broadcasts that replace it without
+  // changing whose turn it is.
+  const mayRoll = allowed.roll;
   const rollDice = useCallback(() => {
-    if (canRoll) sendAction({ type: 'roll' });
-  }, [canRoll, sendAction]);
+    if (mayRoll) sendAction({ type: 'roll' });
+  }, [mayRoll, sendAction]);
 
   // Held a beat longer when the opponent's roll went unplayed: it is drawn in
   // the cell this roll's dice are about to take — see `useAutoRoll`.
-  useAutoRoll(autoRoll, canRoll, rollDice, gameState ? pendingNoPlay(gameState) !== null : false);
+  useAutoRoll(autoRoll, mayRoll, rollDice, gameState ? pendingNoPlay(gameState) !== null : false);
 
-  const isMoving = canSelect && status === 'playing';
-  const mayUndo = gameState !== null && myPlayer !== null && canUndo(gameState, myPlayer);
   const { clearSelection } = selection;
+  const mayUndo = allowed.undo;
   const undo = useCallback(() => {
     clearSelection();
     if (mayUndo) sendAction({ type: 'undo' });
   }, [clearSelection, mayUndo, sendAction]);
 
+  const mayDouble = allowed.double;
   const double = useCallback(() => {
-    if (gameState && myPlayer && canDouble(gameState, myPlayer)) sendAction({ type: 'offerDouble' });
-  }, [gameState, myPlayer, sendAction]);
+    if (mayDouble) sendAction({ type: 'offerDouble' });
+  }, [mayDouble, sendAction]);
 
+  const mayRespond = allowed.respond;
   const respond = useCallback(
     (accept: boolean) => {
-      if (gameState?.phase === 'doubleOffered' && myPlayer && gameState.doubleOfferedBy === opponent(myPlayer)) {
-        sendAction({ type: 'respondDouble', accept });
-      }
+      if (mayRespond) sendAction({ type: 'respondDouble', accept });
     },
-    [gameState, myPlayer, sendAction],
+    [mayRespond, sendAction],
   );
 
   // Tidy up the socket on unmount.
@@ -373,7 +376,6 @@ export const useOnlineGame = (): OnlineGame => {
     session,
     room,
     myPlayer,
-    view,
     state: gameState,
     hostRoom,
     joinRoom,
@@ -382,10 +384,8 @@ export const useOnlineGame = (): OnlineGame => {
     leave,
     autoRoll,
     setAutoRoll,
-    canRoll,
+    allowed,
     rollDice,
-    isMoving,
-    canUndo: mayUndo,
     undo,
     double,
     respond,
