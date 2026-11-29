@@ -8,13 +8,16 @@ A backgammon game: a pure rules engine, a host-authoritative runtime for online 
 [README.md](README.md) is the user-facing tour; **[DECISIONS.md](DECISIONS.md) is the reference** — it records why
 things are the way they are, and most of the traps below are explained there in full.
 
-It is ~1,700 lines, so read the section that covers your change rather than the file: `grep -n '^##' DECISIONS.md`
-for the headings, then `sed -n` the range. Where to look:
+[GLOSSARY.md](GLOSSARY.md) names the domain — player, seat, host, action, move, referee, and the cube's words (double,
+take, drop, respond); use those names in code and prose rather than their synonyms.
+
+`DECISIONS.md` is ~1,800 lines, so read the section that covers your change rather than the file:
+`grep -n '^##' DECISIONS.md` for the headings, then `sed -n` the range. Where to look:
 
 | Touching                                | Section                                                                                        |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `evaluateBoard`, the cube, AI strength  | **AI** (and its sub-sections)                                                                  |
-| what a guest may send or trust, schemas | **Trust boundaries**, **Online / realtime-infra integration**                                  |
+| what a guest may send or trust, schemas | **Trust boundaries**, **One referee for every seat**, **Online / realtime-infra integration**  |
 | no-play rolls, sole moves, undo         | **A roll nobody can play**, **The move that has nothing to decide**, **Taking a checker back** |
 | checker animation, drag, trays          | **Checkers that travel**, **Checkers you can pick up**, **Checkers put away, not counted**     |
 | layout, `--pt`, header, full screen     | **Phone layout**, **Full screen**, **Nothing on the page moves during a game**                 |
@@ -76,9 +79,13 @@ The UI numbers points a third way: each player sees their own 1..24, counting fr
 
 ## Invariants that are easy to break
 
-- **`playMove` validates; `applyLegalMove` does not.** An unvalidated move silently corrupts the board (checkers
-  deleted, a die that was never rolled left unconsumed). Only the AI search may use `applyLegalMove`, because it just
-  took the move out of `currentLegalMoves`. Anything reachable from the network or the UI goes through `playMove`.
+- **Outside core, a game changes only through the referee.** `playAction(state, player, action)` rules on who is
+  asking and returns the next state or a refusal; `allowedFor(state, player)` is the one record of what a player may
+  do, and every control reads it. The host, the local game, the AI and the duel all play through them — a lint rule
+  bars web and runtime from importing the state-changing functions or the `canDouble`-style predicates. Inside core,
+  `playMove` validates and `applyLegalMove` does not: an unvalidated move silently corrupts the board (checkers
+  deleted, a die never rolled left unconsumed), so only the AI search may use `applyLegalMove`, having just taken the
+  move out of `currentLegalMoves`.
 - **Relayed state is parsed, never cast.** `parseGameState` / `parseHostSnapshot` in `runtime/src/stateSchema.ts` are
   the guest's edge. Their declared return types are what keep them in step with `GameState` — if you add a field there
   and forget the schema, it stops compiling. That is deliberate; fix the schema rather than the signature.

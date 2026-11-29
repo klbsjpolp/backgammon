@@ -22,8 +22,14 @@ there is one set of rules.
 
 ## The validation boundary
 
-- **`playMove` validates** against `legalMoves` and throws otherwise. Everything reachable from the UI or the network
-  goes through it, including the host.
+- **The referee (`referee.ts`) is the way in from outside core.** `playAction(state, player, action, rng)` checks who
+  is asking and in what phase, looks a move up among the legal ones, and returns `{ ok, state }` or `{ ok: false,
+refusal }` — it never throws. `allowedFor(state, player)` is the record the controls read, and a test checks on
+  every state of seeded games that the two agree; a rule you change in one place has to hold in both. The refusal
+  order is the host's old one (turn, then phase; undo and the cube their own predicate; a response the phase, then
+  whose double), and the host maps each code back to its message. `nextAiAction` is the AI's one next action, for
+  callers that hand it to the referee.
+- **`playMove` validates** against `legalMoves` and throws otherwise. The referee plays every move through it.
 - **`applyLegalMove` does not**, and exists for exactly one caller: the AI search, which just took the move out of
   `currentLegalMoves` and would otherwise pay for the check at every one of up to 60k nodes. It still insists the die
   is among `remaining` — at `indexOf === -1` the two slices that remove it overlap and `remaining` _grows_, handing

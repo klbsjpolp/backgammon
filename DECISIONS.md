@@ -196,7 +196,8 @@ now checked at the edge rather than assumed correct further in.
   two slices that remove it overlap and `remaining` _grows_ instead — handing
   the mover a die nobody rolled and a turn that cannot end. That check costs the
   `indexOf` it was already doing. The one caller that could go either way is the
-  host, which keeps the validating one: it is the online trust boundary, it pays
+  referee, through which the host and the local game both play, and it keeps the
+  validating one: it is the online trust boundary, it pays
   the cost once per network action rather than once per search node, and it
   should stay correct even if the lookup above it ever drifts.
 
@@ -349,12 +350,13 @@ before the turn that reads as the AI deciding something. This is also the half o
 a state that now changes one move at a time, and without this there is nothing for it
 to echo.
 
-The move is re-decided from the board in front of it — `chooseTurn` on the current
-state, first move, `playMove` — rather than searching once and walking the sequence
-that came back. A stored sequence is derived state that can disagree with the board it
-was derived from, and it would want invalidating on a new game, on unmount, and on
-anything else that moves the state under the timer; re-deriving needs nothing beyond
-the guard the other AI timers already carry. It does not weaken the play either: a
+The move is re-decided from the board in front of it — `nextAiAction` on the current
+state, which is the first move of `chooseTurn`, handed to the referee as the AI's —
+rather than searching once and walking the sequence that came back. A stored sequence
+is derived state that can disagree with the board it was derived from, and it would
+want invalidating on a new game, on unmount, and on anything else that moves the state
+under the timer; re-deriving needs nothing beyond the referee's ruling, which refuses a
+beat that lands on a board it was not meant for. It does not weaken the play either: a
 partly-played turn has a subset of the dice left, so the search from there still
 reaches every continuation the first search was choosing between — and where that one
 hit the 60k-node cap, the shorter ones may not. The cost is up to four searches per
@@ -1482,9 +1484,10 @@ there is nothing to lose there and a little edge definition to gain.
 ## Online / realtime-infra integration
 
 - The runtime is **transport-agnostic** and host-authoritative, deliberately shaped to
-  plug into `@klbsjpolp/realtime-core`: `BackgammonAction` is the opaque `relay.move`
-  payload, the host validates+applies and rolls dice authoritatively, and `serializeView`
-  produces the per-seat view the host relays. This mirrors skip-bo's split.
+  plug into `@klbsjpolp/realtime-core`: core's `Action` is the opaque `relay.move`
+  payload, the host has core's referee rule on it and rolls dice authoritatively, and
+  every seat is relayed the full `GameState`, from which it asks the same referee what it
+  may do. This mirrors skip-bo's split.
 - The runtime itself stays transport-agnostic (no realtime-core import). The **web app**
   wires the relay: `apps/web/src/online/` consumes `@klbsjpolp/realtime-core` for the HTTP
   room API and the WebSocket relay protocol.
@@ -1776,6 +1779,44 @@ all arriving and the issue showing 11. Making the message unique would have spli
 was added to prevent. The cost is that an error thrown twice in a row is now sent twice, which at this app's volume is
 nothing.
 
+## One referee for every seat
+
+Who may do what was decided in four places. The host checked a seat's turn and the phase before each action, in an
+order of its own. The local game guarded each of its callbacks by hand and re-checked the phase inside every AI timer.
+Both hooks then derived flags for the controls from the state a second time, and `OnlinePanel` derived the cube's a
+third. The rule functions underneath could not settle it for them: most hand the state back unchanged when the phase is
+wrong, `playMove` throws on an illegal move, and none of them knows which player is asking. Every copy was right until
+one was not — the online seat checked the connection before a roll or a move, and nowhere else, so `Doubler`,
+`Prendre` and `Refuser` stayed lit through a dropped connection and sent their actions into a closed socket.
+
+`packages/backgammon-core/src/referee.ts` is the one answer. `allowedFor(state, player)` says what a player may do now,
+as one record; `playAction(state, player, action, rng)` rules on an action and returns the next state or the reason
+it is refused. Every control reads the record and every action goes through the ruling — the human's, a guest's at the
+host, and the AI's, whose `nextAiAction` names the one action it would take rather than playing it. A test plays
+seeded games and checks on every state they reach that the record and the ruling agree, which is the bug this
+replaces stated as an invariant.
+
+A refusal is a value, not a throw, because the callers want different things from it. The local game drops it: its
+controls only light up when the record allows them, and the only other source is an AI timer that fired on a board
+that has since moved on — which the referee now refuses on its own, where the hook used to carry a guard for it. The
+host throws it on as a `RefusedAction` with the message it has always had, because guests and tests read those words,
+and the online hook writes it to the console with the rule that was broken. Not to the screen: a refusal there means
+the board moved on between the click and the host, which the next broadcast repairs, and the banner that used to
+show it showed English, about a race no player can win. The relay's own rejections are treated the same way.
+
+The referee lives in core, not in the runtime, even though the runtime is where actions arrive from a network. The
+local game needs it as much as the host does, and the runtime is the online binding; putting the rules about who may
+act there would have kept the local game on a copy of its own. The runtime keeps what is its own — which seat is which
+colour — and its zod schema stays the guest's edge, checked at compile time against core's `Action` in both
+directions. The local game calls the referee directly rather than through a `BackgammonHost` with two seats: the host
+is a mutable object, and under StrictMode an updater that mutates one applies the action twice.
+
+What it costs is a little indirection for core's own callers and a lint rule for everyone else. Outside core, web and
+runtime may not import the functions that change a game, nor the predicates that say what may be done; tests are
+exempt, since building a position is their point. The duel harness rolls and doubles through the referee too, but
+keeps playing whole checker turns with each side's own `applyAiTurn`, because B may be a build from before the
+referee existed.
+
 ## Deferred
 
 - Match play, Crawford rule, Jacoby rule.
@@ -1790,6 +1831,9 @@ nothing.
 - Sentry's page-load tracing, session replay and source-map upload. Errors and finished games are sent; the
   rest waits until something needs it — replay is most of the SDK's weight, and source maps need an auth token the
   deploy does not have.
+- `useDoublingCube` in the room config. The host sends `true` when it creates a room and nothing reads it: the cube
+  is always on. It is kept because it is already on the wire, and dropping it would only matter to a host that
+  wanted a game without the cube, which nothing offers yet.
 - A history of finished games on the device, the dialog skip-bo shows them in. The stats are only sent so far.
 - Online polish: reconnection/resume parity with skip-bo, richer lobby (names,
   kicking). A dropped socket still ends the
