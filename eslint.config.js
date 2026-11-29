@@ -55,6 +55,44 @@ export default tseslint.config(
     },
   },
   {
+    // Outside core, a game changes only through its referee, and what a player
+    // may do is read only from the referee's record. Every way round it has
+    // been taken before: the online seat re-derived the cube from canDouble and
+    // offered it through a dropped connection, the local game guarded each
+    // action by hand. Tests are left free to build the positions they need.
+    files: ['apps/web/src/**/*.{ts,tsx}', 'packages/backgammon-runtime/src/**/*.ts'],
+    ignores: ['**/*.{test,spec}.{ts,tsx}', 'apps/web/src/testing/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@backgammon/core',
+              importNames: [
+                'applyAiTurn',
+                'applyLegalMove',
+                'applyMove',
+                'applyRoll',
+                'offerDouble',
+                'playMove',
+                'respondDouble',
+                'roll',
+                'undoMove',
+              ],
+              message: 'Change a game through playAction, so the referee rules on who is asking.',
+            },
+            {
+              name: '@backgammon/core',
+              importNames: ['canDouble', 'canUndo', 'currentLegalMoves', 'isLegalMove', 'legalMoves'],
+              message: "Read what a player may do from allowedFor, the referee's one record of it.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['apps/*/{vite,vitest}.config.ts'],
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     languageOptions: {
