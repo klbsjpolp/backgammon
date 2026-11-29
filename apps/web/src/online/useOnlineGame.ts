@@ -332,17 +332,14 @@ export const useOnlineGame = (): OnlineGame => {
   // — the same ruling the host makes when the action arrives, so a control is
   // lit exactly when the host would accept it.
   //
-  // Only the roll and the moves wait for the connection; a roll or a move sent
-  // while it is down goes nowhere, and the selection would hold a checker that
-  // cannot be put down.
-  const ruled = useMemo(
-    () => (gameState && myPlayer ? allowedFor(gameState, myPlayer) : NOTHING_ALLOWED),
-    [gameState, myPlayer],
-  );
+  // All of it waits for the connection, at once. An action sent while the
+  // socket is down goes nowhere, and the cube and undo used to stay lit through
+  // a drop because the check had been taught to the roll and the moves one at a
+  // time, and never to them.
   const connected = status === 'playing';
-  const allowed = useMemo<Allowed>(
-    () => ({ ...ruled, roll: connected && ruled.roll, moves: connected ? ruled.moves : [] }),
-    [ruled, connected],
+  const allowed = useMemo(
+    () => (connected && gameState && myPlayer ? allowedFor(gameState, myPlayer) : NOTHING_ALLOWED),
+    [connected, gameState, myPlayer],
   );
 
   // The same selection the local game uses; only what playing a move *does*
