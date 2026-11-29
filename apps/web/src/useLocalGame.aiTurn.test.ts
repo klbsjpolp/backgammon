@@ -1,20 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
+import { createInitialState } from '@backgammon/core';
+import { riggedDice } from '@/testing/localGame';
+import { useLocalGame } from './useLocalGame';
 
 /**
  * What the AI *chooses* is core's business and is tested there. What this file
  * covers is the pace it plays at: one checker per beat, so the human can see
- * which ones moved. That needs dice the test knows, hence the fixed roll — 3
+ * which ones moved. That needs dice the test knows, hence the rigged ones — 3
  * and 1 are both playable from an opening position whichever the AI spends
  * first, so the turn is always exactly two beats long.
  */
-vi.mock('@backgammon/core', async (importOriginal) => {
-  const core = await importOriginal<typeof import('@backgammon/core')>();
-  return { ...core, roll: (state: import('@backgammon/core').GameState) => core.applyRoll(state, [3, 1]) };
-});
-
-const { createInitialState } = await import('@backgammon/core');
-const { useLocalGame } = await import('./useLocalGame');
+const dice = { rng: riggedDice(3, 1) };
 
 /** Run one beat of the AI's delayed turn — its roll, or one of its checker moves. */
 const runAi = async () => {
@@ -47,7 +44,7 @@ describe('useLocalGame — the pace of an AI turn', () => {
   });
 
   it('spends one die per beat rather than the whole turn at once', async () => {
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalGame(dice));
     passTurnToAi(result);
 
     await runAi();
@@ -70,7 +67,7 @@ describe('useLocalGame — the pace of an AI turn', () => {
   });
 
   it('drops a beat that lands on a board the move was not chosen from', async () => {
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalGame(dice));
     passTurnToAi(result);
     await runAi();
     expect(result.current.state.phase).toBe('moving');
@@ -78,9 +75,9 @@ describe('useLocalGame — the pace of an AI turn', () => {
     // A new game started in the tick the beat fires: both updates are queued
     // before React commits either, so the effect cleanup that cancels the timer
     // has not run and the move arrives against a board it was never chosen
-    // from. The guard is what makes that a no-op — its worst case is the turn
-    // having passed to the human by then, where `chooseTurn` would happily pick
-    // a move for *white* and play it for them.
+    // from. The referee is what makes that a no-op — its worst case is the turn
+    // having passed to the human by then, where the AI would happily pick a
+    // move for *white*, and only the ruling on it *as black's* refuses it.
     act(() => {
       result.current.newGame();
       vi.advanceTimersByTime(2000);
