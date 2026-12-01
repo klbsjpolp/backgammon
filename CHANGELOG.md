@@ -2,6 +2,8 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [1.11.15](https://github.com/klbsjpolp/backgammon/compare/v1.11.14...v1.11.15) (2026-12-01)
+
 ## [1.11.14](https://github.com/klbsjpolp/backgammon/compare/v1.11.13...v1.11.14) (2026-12-01)
 
 ## [1.11.13](https://github.com/klbsjpolp/backgammon/compare/v1.11.12...v1.11.13) (2026-11-29)
