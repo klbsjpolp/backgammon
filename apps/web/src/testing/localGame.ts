@@ -1,6 +1,7 @@
 import { nextAiAction, type Action, type GameState, type Player, type Rng } from '@backgammon/core';
 import { saveGame } from '@/lib/savedGame';
-import type { LocalGameOptions } from '@/useLocalGame';
+import { useLocalGame, type LocalGameOptions } from '@/useLocalGame';
+import { useSeat } from '@/useSeat';
 
 /**
  * Dice that come up the same way every time, for `useLocalGame({ rng })`.
@@ -35,3 +36,15 @@ export const scriptedAi =
  * position without reaching into the hook.
  */
 export const startFrom = (state: GameState) => saveGame(state);
+
+/**
+ * The local game as `LocalPanel` plays it: the human's seat, the controls built
+ * on it, and a new game. The hook's own tests go through this rather than the
+ * seat's bare `submit`, because what they check is the human playing — a click,
+ * a double click, auto-roll — and the controls are where that lives.
+ */
+export const useLocalTable = (options?: LocalGameOptions) => {
+  const { seat, newGame } = useLocalGame(options);
+  // A local game always has its seat.
+  return { ...useSeat(seat)!, newGame };
+};

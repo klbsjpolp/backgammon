@@ -1,8 +1,10 @@
 import { createPortal } from 'react-dom';
+import type { Player } from '@backgammon/core';
 import { BoardBandContext } from '@/boardBand';
 import { useFullscreenState } from '@/fullscreen';
 import { useHeaderSlot } from '@/headerSlot';
 import { cn } from '@/lib/cn';
+import { useSideNames } from '@/theme/context';
 
 interface GameLayoutProps {
   /** Turn/score line, plus any banners that belong with it. */
@@ -20,9 +22,20 @@ interface GameLayoutProps {
  * keeps the two gestures that always work, and the shortcut is told to the
  * screens with room for it.
  */
-export const ShortcutHint = () => (
+const ShortcutHint = () => (
   <span className="max-sm:hidden">&nbsp;Double-cliquez un pion qui n'a qu'un coup possible pour le jouer.</span>
 );
+
+/** How to play, for the `hint` slot: the same in both game modes, so written once. */
+export const PlayHint = ({ you }: { you: Player }) => {
+  const sides = useSideNames();
+  return (
+    <>
+      Vous jouez les {sides[you].many}. Faites glisser un pion là où il va, ou cliquez-le puis sa destination.
+      <ShortcutHint />
+    </>
+  );
+};
 
 /**
  * Fullscreen moves the controls and the status *inside* the board, into a band

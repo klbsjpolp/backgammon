@@ -1,14 +1,14 @@
 import { useLayoutEffect } from 'react';
 import { Board } from '@/components/Board';
 import { ConfirmButton } from '@/components/Button';
-import { Controls, GameLayout, ShortcutHint } from '@/components/GameLayout';
+import { Controls, GameLayout, PlayHint } from '@/components/GameLayout';
 import { TurnControls } from '@/components/TurnControls';
 import { TurnAnnouncer, TurnStatus } from '@/components/TurnStatus';
 import { useFullscreenState } from '@/fullscreen';
 import { useHeaderSlot } from '@/headerSlot';
 import { useLocalGame } from '@/useLocalGame';
+import { useSeat } from '@/useSeat';
 import { cn } from '@/lib/cn';
-import { useSideNames } from '@/theme/context';
 
 interface LocalPanelProps {
   /**
@@ -28,8 +28,9 @@ interface LocalPanelProps {
 
 export const LocalPanel = ({ applyPendingUpdate, onHeaderActionChange }: LocalPanelProps = {}) => {
   const game = useLocalGame();
-  const sides = useSideNames();
-  const { state } = game;
+  // A local game always has its seat, so the controls are never null here.
+  const controls = useSeat(game.seat)!;
+  const { state, you } = controls;
   const headerSlot = useHeaderSlot();
   const isOver = state.phase === 'gameOver';
   /*
@@ -88,15 +89,9 @@ export const LocalPanel = ({ applyPendingUpdate, onHeaderActionChange }: LocalPa
           rebuilt rather than relocated. The one region that speaks has to be
           mounted before what it announces changes, so it sits here where no
           layout can take it down. */}
-      <TurnAnnouncer state={state} you={game.you} opponentLabel="IA" />
+      <TurnAnnouncer state={state} you={you} opponentLabel="IA" />
       <GameLayout
-        hint={
-          <>
-            Vous jouez les {sides[game.you].many}. Faites glisser un pion là où il va, ou cliquez-le puis sa
-            destination.
-            <ShortcutHint />
-          </>
-        }
+        hint={<PlayHint you={you} />}
         status={
           /*
            * Beside the result rather than under it. Stacked, the button was a
@@ -116,7 +111,7 @@ export const LocalPanel = ({ applyPendingUpdate, onHeaderActionChange }: LocalPa
            */
           <div className="flex w-full items-stretch gap-2 compact:flex-col compact:items-center">
             <div className="min-w-0 flex-1 compact:w-full">
-              <TurnStatus state={state} you={game.you} opponentLabel="IA" />
+              <TurnStatus state={state} you={you} opponentLabel="IA" />
             </div>
             {/* The result is the one message with nothing after it — no next roll,
                 no next double — so the action that follows it goes right beside it
@@ -126,30 +121,10 @@ export const LocalPanel = ({ applyPendingUpdate, onHeaderActionChange }: LocalPa
             {isOver && !buttonInControls && newGameButton}
           </div>
         }
-        board={<Board controller={game} />}
+        board={<Board controls={controls} />}
         controls={
           <Controls
-            primary={
-              buttonInControls ? (
-                newGameButton
-              ) : (
-                <TurnControls
-                  canRoll={game.allowed.roll}
-                  canDouble={game.allowed.double}
-                  isMoving={game.allowed.moves.length > 0}
-                  canUndo={game.allowed.undo}
-                  isDoubleToYou={game.allowed.respond}
-                  isHolding={game.selectedFrom !== null}
-                  autoRoll={game.autoRoll}
-                  onRoll={game.rollDice}
-                  onAutoRollChange={game.setAutoRoll}
-                  onDouble={game.double}
-                  onUndo={game.undo}
-                  onRespond={game.respond}
-                  onClearSelection={game.clearSelection}
-                />
-              )
-            }
+            primary={buttonInControls ? newGameButton : <TurnControls controls={controls} />}
             danger={!isOver && newGameButton}
           />
         }

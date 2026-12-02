@@ -22,25 +22,25 @@ import { useBoardBand } from '@/boardBand';
 import { Dice, type Throw } from '@/components/Dice';
 import { pendingNoPlay } from '@/lib/noPlay';
 import { useCheckerDrag, type CheckerDrag, type DragRelease } from '@/useCheckerDrag';
+import type { SeatControls } from '@/useSeat';
 
-/** Minimal surface the board needs; satisfied by both the local and online games. */
-export interface BoardController {
-  state: GameState;
-  /** Color this client plays; the board is drawn and wired from its point of view. */
-  you: Player;
-  selectableFroms: number[];
-  selectedFrom: number | null;
-  targets: number[];
-  clickPoint: (index: number) => void;
-  /** Play the point's move outright, when it has only one to play. */
-  playOnlyMove: (index: number) => void;
-  /** Where a checker on `from` could land, asked before anything is held. */
-  targetsFrom: (from: number) => number[];
-  /** Hold a checker outright — what a drag means, where a click has to guess. */
-  selectFrom: (from: number | null) => void;
-  /** Put the checker down on `to`. */
-  moveChecker: (from: number, to: number) => void;
-}
+/**
+ * What the board reads off a seat's controls: the game as this player sees it,
+ * and the checker in hand. The roll, cube and auto-roll are `TurnControls`'.
+ */
+export type BoardControls = Pick<
+  SeatControls,
+  | 'state'
+  | 'you'
+  | 'selectableFroms'
+  | 'selectedFrom'
+  | 'targets'
+  | 'clickPoint'
+  | 'playOnlyMove'
+  | 'targetsFrom'
+  | 'selectFrom'
+  | 'moveChecker'
+>;
 
 // Rows as white sees them: its home board (0..5) ends up bottom-right, next to
 // the bear-off tray.
@@ -653,7 +653,7 @@ const useReturnFlight = (rootRef: RefObject<HTMLDivElement | null>, board: Board
 };
 
 /**
- * Clicks and double clicks on their way to the controller.
+ * Clicks and double clicks on their way to the seat.
  *
  * A double click on a point with only one move to play plays it — the two clicks
  * it stands in for, run together. What it must not do is play a *third* click's
@@ -668,18 +668,18 @@ const useReturnFlight = (rootRef: RefObject<HTMLDivElement | null>, board: Board
  * selecting a point does not, so a pair of clicks with one board under both of
  * them is a pair that only selected.
  */
-const useBoardClicks = (controller: BoardController, board: BoardState) => {
+const useBoardClicks = (controls: BoardControls, board: BoardState) => {
   const pair = useRef<{ index: number; board: BoardState }[]>([]);
 
   const click = (index: number) => {
     pair.current = [...pair.current.slice(-1), { index, board }];
-    controller.clickPoint(index);
+    controls.clickPoint(index);
   };
 
   const doubleClick = (index: number) => {
     const clicks = pair.current;
     if (clicks.length === 2 && clicks.every((c) => c.index === index && c.board === board)) {
-      controller.playOnlyMove(index);
+      controls.playOnlyMove(index);
     }
   };
 
@@ -730,9 +730,9 @@ const useLastThrow = (state: GameState): Throw | null => {
   return last && !isOpening(state.board) ? last : null;
 };
 
-export const Board = ({ controller }: { controller: BoardController }) => {
+export const Board = ({ controls }: { controls: BoardControls }) => {
   const sides = useSideNames();
-  const { state, you, selectableFroms, selectedFrom, targets, targetsFrom, selectFrom, moveChecker } = controller;
+  const { state, you, selectableFroms, selectedFrom, targets, targetsFrom, selectFrom, moveChecker } = controls;
   const band = useBoardBand();
   const board = state.board;
   const them = opponent(you);
@@ -749,7 +749,7 @@ export const Board = ({ controller }: { controller: BoardController }) => {
     putBack: returnFlight.putBack,
   });
   useCheckerFlights(rootRef, board, releaseRef);
-  const { click, doubleClick } = useBoardClicks(controller, board);
+  const { click, doubleClick } = useBoardClicks(controls, board);
   // The roll that could not be played belongs to whoever threw it, which by the
   // time it is drawn is no longer `state.turn`.
   const previous = useLastThrow(state);

@@ -7,7 +7,7 @@ const AUTO_ROLL_DELAY_MS = 300;
 /**
  * Rolls for the player who asked not to be asked, in whichever mode they are
  * playing. The delay is presentation only; what makes it safe is the guard
- * inside `roll` itself, which both modes already carry — whatever lands while
+ * inside `roll` itself, which `useSeat` gives both modes — whatever lands while
  * the timer runs, it only ever rolls a turn that is still yours and still
  * waiting on a roll.
  *

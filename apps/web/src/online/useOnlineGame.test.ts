@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { RoomSession, RoomSummary, ServerMessage } from '@klbsjpolp/realtime-core';
 import type { GameState } from '@backgammon/core';
+import { NOTHING_ALLOWED } from '@/seat';
+import { useSeat, type SeatControls } from '@/useSeat';
 import { createOnlineRoom, joinOnlineRoom } from './api';
 import { useOnlineGame } from './useOnlineGame';
 
@@ -9,6 +11,24 @@ vi.mock('./api', () => ({
   createOnlineRoom: vi.fn(),
   joinOnlineRoom: vi.fn(),
 }));
+
+/**
+ * The room as `OnlinePanel` plays it: the lobby, and the seat's controls once
+ * there is a seat. The controls are only reached for once a test has a board,
+ * so before that they are simply absent — a call would throw, which is the
+ * failure a test wants to see.
+ */
+const useOnlineTable = () => {
+  const game = useOnlineGame();
+  const controls = useSeat(game.seat);
+  return {
+    ...game,
+    ...(controls as SeatControls),
+    state: game.seat?.state ?? null,
+    myPlayer: game.seat?.you ?? null,
+    allowed: game.seat?.allowed ?? NOTHING_ALLOWED,
+  };
+};
 
 const createRoomMock = vi.mocked(createOnlineRoom);
 const joinRoomMock = vi.mocked(joinOnlineRoom);
@@ -125,7 +145,7 @@ describe('useOnlineGame', () => {
   });
 
   it('starts idle with nothing connected', () => {
-    const { result } = renderHook(() => useOnlineGame());
+    const { result } = renderHook(() => useOnlineTable());
     expect(result.current.status).toBe('idle');
     expect(result.current.state).toBeNull();
     expect(result.current.myPlayer).toBeNull();
@@ -133,7 +153,7 @@ describe('useOnlineGame', () => {
 
   it('surfaces a failure to reach the server', async () => {
     createRoomMock.mockRejectedValue(new Error("Le jeu en ligne n'est pas configuré."));
-    const { result } = renderHook(() => useOnlineGame());
+    const { result } = renderHook(() => useOnlineTable());
 
     await act(async () => {
       await result.current.hostRoom();
@@ -147,7 +167,7 @@ describe('useOnlineGame', () => {
     // `fetch` rejects with a DOMException on an aborted request, and a proxy can
     // throw a string; either way the banner cannot be left empty.
     createRoomMock.mockRejectedValue('boom');
-    const { result } = renderHook(() => useOnlineGame());
+    const { result } = renderHook(() => useOnlineTable());
 
     await act(async () => {
       await result.current.hostRoom();
@@ -157,7 +177,7 @@ describe('useOnlineGame', () => {
   });
 
   it('authenticates on open and enters the lobby on presence', async () => {
-    const { result } = renderHook(() => useOnlineGame());
+    const { result } = renderHook(() => useOnlineTable());
 
     await act(async () => {
       await result.current.hostRoom();
@@ -174,7 +194,7 @@ describe('useOnlineGame', () => {
   });
 
   it('seats the host as white and broadcasts the opening state', async () => {
-    const { result } = renderHook(() => useOnlineGame());
+    const { result } = renderHook(() => useOnlineTable());
     await startGame(result, 0);
 
     expect(result.current.myPlayer).toBe('white');
@@ -187,7 +207,7 @@ describe('useOnlineGame', () => {
   });
 
   it('rolls authoritatively as host and rebroadcasts', async () => {
-    const { result } = renderHook(() => useOnlineGame());
+    const { result } = renderHook(() => useOnlineTable());
     await startGame(result, 0);
 
     act(() => result.current.rollDice());
@@ -200,7 +220,7 @@ describe('useOnlineGame', () => {
   });
 
   it('takes its own move back as host and rebroadcasts the rewound board', async () => {
-    const { result } = renderHook(() => useOnlineGame());
+    const { result } = renderHook(() => useOnlineTable());
     await startGame(result, 0);
     act(() => result.current.rollDice());
     await waitFor(() => expect(result.current.state?.phase).toBe('moving'));
@@ -217,7 +237,7 @@ describe('useOnlineGame', () => {
   });
 
   it('applies a legal move relayed by the guest and hands the turn over', async () => {
-    const { result } = renderHook(() => useOnlineGame());
+    const { result } = renderHook(() => useOnlineTable());
     // The guest (seat 1, black) is on roll first.
     await startGame(result, 0, 1);
     expect(result.current.myPlayer).toBe('white');
@@ -230,7 +250,7 @@ describe('useOnlineGame', () => {
 
   it('ignores an illegal action relayed by a guest, saying which rule it broke but not on screen', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { result } = renderHook(() => useOnlineGame());
+    const { result } = renderHook(() => useOnlineTable());
     await startGame(result, 0, 1);
     const before = result.current.state;
 
@@ -246,7 +266,7 @@ describe('useOnlineGame', () => {
   });
 
   it('answers a double the guest offered, and only when there is one to answer', async () => {
-    const { result } = renderHook(() => useOnlineGame());
+    const { result } = renderHook(() => useOnlineTable());
     // The guest (seat 1, black) is on roll first, and doubles.
     await startGame(result, 0, 1);
     const sent = socket().sentOfType('relay').length;
@@ -262,7 +282,7 @@ describe('useOnlineGame', () => {
   });
 
   it('sends nothing for a roll or a double the record does not allow', async () => {
-    const { result } = renderHook(() => useOnlineGame());
+    const { result } = renderHook(() => useOnlineTable());
     await startGame(result, 0, 1);
     const before = result.current.state;
     const sent = socket().sent.length;
@@ -276,7 +296,7 @@ describe('useOnlineGame', () => {
 
   it('warns rather than banners when its own action is refused on a board that moved on', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { result } = renderHook(() => useOnlineGame());
+    const { result } = renderHook(() => useOnlineTable());
     await startGame(result, 0);
 
     // Two presses before a render: the second was allowed on the board the
@@ -296,7 +316,7 @@ describe('useOnlineGame', () => {
 
   it('logs an action from a seat that is not in the game as an error, not a refusal', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { result } = renderHook(() => useOnlineGame());
+    const { result } = renderHook(() => useOnlineTable());
     await startGame(result, 0);
     const before = result.current.state;
 
@@ -308,7 +328,7 @@ describe('useOnlineGame', () => {
   });
 
   it('refuses a snapshot it cannot parse rather than resuming from it', async () => {
-    const { result } = renderHook(() => useOnlineGame());
+    const { result } = renderHook(() => useOnlineTable());
     await startGame(result, 0);
     act(() => result.current.rollDice());
     await waitFor(() => expect(result.current.state?.phase).toBe('moving'));
@@ -321,7 +341,7 @@ describe('useOnlineGame', () => {
   });
 
   it('reports a snapshot the host refuses instead of swallowing the throw', async () => {
-    const { result } = renderHook(() => useOnlineGame());
+    const { result } = renderHook(() => useOnlineTable());
     await startGame(result, 0);
     const before = result.current.state;
 
@@ -342,7 +362,7 @@ describe('useOnlineGame', () => {
   });
 
   it('rebuilds from a snapshot restore', async () => {
-    const { result } = renderHook(() => useOnlineGame());
+    const { result } = renderHook(() => useOnlineTable());
     await startGame(result, 0);
     act(() => result.current.rollDice());
     await waitFor(() => expect(result.current.state?.phase).toBe('moving'));
@@ -365,10 +385,11 @@ describe('useOnlineGame', () => {
     };
 
     it('plays black and waits for the host view rather than building state itself', async () => {
-      const { result } = renderHook(() => useOnlineGame());
+      const { result } = renderHook(() => useOnlineTable());
       await startAsGuest(result);
 
-      expect(result.current.myPlayer).toBe('black');
+      // No seat until the host's first view: a colour with no board to play it on.
+      expect(result.current.seat).toBeNull();
       // A guest is authoritative over nothing: no view, turn or snapshot frames.
       expect(socket().sentOfType('setTurn')).toHaveLength(0);
       expect(socket().sentOfType('snapshot')).toHaveLength(0);
@@ -376,7 +397,7 @@ describe('useOnlineGame', () => {
     });
 
     it('renders the relayed view and sends intents rather than applying them', async () => {
-      const { result } = renderHook(() => useOnlineGame());
+      const { result } = renderHook(() => useOnlineTable());
       await startAsGuest(result);
 
       const { createInitialState, applyRoll } = await import('@backgammon/core');
@@ -384,6 +405,7 @@ describe('useOnlineGame', () => {
       socket().emit({ type: 'relayed', fromSeat: 0, kind: 'view', payload: moving });
 
       await waitFor(() => expect(result.current.state?.phase).toBe('moving'));
+      expect(result.current.myPlayer).toBe('black');
       expect(result.current.allowed.moves.length).toBeGreaterThan(0);
 
       const from = result.current.selectableFroms[0];
@@ -399,7 +421,7 @@ describe('useOnlineGame', () => {
     });
 
     it('asks the host to take a move back, and only when its view says there is one', async () => {
-      const { result } = renderHook(() => useOnlineGame());
+      const { result } = renderHook(() => useOnlineTable());
       await startAsGuest(result);
 
       const { createInitialState, applyRoll, playMove } = await import('@backgammon/core');
@@ -419,7 +441,7 @@ describe('useOnlineGame', () => {
     });
 
     it('sends a point only move on its own, without a destination click', async () => {
-      const { result } = renderHook(() => useOnlineGame());
+      const { result } = renderHook(() => useOnlineTable());
       await startAsGuest(result);
 
       const { createInitialState, applyRoll } = await import('@backgammon/core');
@@ -439,7 +461,7 @@ describe('useOnlineGame', () => {
     });
 
     it('sends nothing off a point with a choice, or when it is not our move', async () => {
-      const { result } = renderHook(() => useOnlineGame());
+      const { result } = renderHook(() => useOnlineTable());
       await startAsGuest(result);
 
       const { createInitialState, applyRoll } = await import('@backgammon/core');
@@ -469,7 +491,7 @@ describe('useOnlineGame', () => {
     });
 
     it('keeps the last good board when a relayed view is not one', async () => {
-      const { result } = renderHook(() => useOnlineGame());
+      const { result } = renderHook(() => useOnlineTable());
       await startAsGuest(result);
 
       const { createInitialState, applyRoll } = await import('@backgammon/core');
@@ -493,7 +515,7 @@ describe('useOnlineGame', () => {
     });
 
     it('renders a view from a host running an older build', async () => {
-      const { result } = renderHook(() => useOnlineGame());
+      const { result } = renderHook(() => useOnlineTable());
       await startAsGuest(result);
 
       const { createInitialState, applyRoll } = await import('@backgammon/core');
@@ -510,7 +532,7 @@ describe('useOnlineGame', () => {
     });
 
     it('ends on the relayed game-over view', async () => {
-      const { result } = renderHook(() => useOnlineGame());
+      const { result } = renderHook(() => useOnlineTable());
       await startAsGuest(result);
 
       const { createInitialState } = await import('@backgammon/core');
@@ -526,7 +548,7 @@ describe('useOnlineGame', () => {
   });
 
   it('reports a dropped connection', async () => {
-    const { result } = renderHook(() => useOnlineGame());
+    const { result } = renderHook(() => useOnlineTable());
     await startGame(result, 0);
 
     act(() => socket().onclose?.());
@@ -536,7 +558,7 @@ describe('useOnlineGame', () => {
   });
 
   it('allows nothing while the connection is down, the cube included', async () => {
-    const { result } = renderHook(() => useOnlineGame());
+    const { result } = renderHook(() => useOnlineTable());
     await startGame(result, 0);
     // White on roll with the cube in the middle: a roll and a double are both on.
     expect(result.current.allowed).toMatchObject({ roll: true, double: true });
@@ -552,7 +574,7 @@ describe('useOnlineGame', () => {
     // `onerror` fires on its own when the handshake is refused — a proxy, a
     // captive portal — and `onclose` may never follow, so this is the only
     // thing that ever says why the room went quiet.
-    const { result } = renderHook(() => useOnlineGame());
+    const { result } = renderHook(() => useOnlineTable());
     await startGame(result, 0);
 
     act(() => socket().onerror?.());
@@ -562,7 +584,7 @@ describe('useOnlineGame', () => {
 
   it('reports a closed room, and keeps the relay’s own words about a rejected action off the screen', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { result } = renderHook(() => useOnlineGame());
+    const { result } = renderHook(() => useOnlineTable());
     await startGame(result, 0);
 
     socket().emit({ type: 'actionRejected', code: 'not_your_turn', reason: 'not your turn' });
@@ -575,7 +597,7 @@ describe('useOnlineGame', () => {
   });
 
   it('tears everything down on leave without reporting a lost connection', async () => {
-    const { result } = renderHook(() => useOnlineGame());
+    const { result } = renderHook(() => useOnlineTable());
     await startGame(result, 0);
 
     act(() => result.current.leave());
@@ -588,7 +610,7 @@ describe('useOnlineGame', () => {
   });
 
   it('ignores malformed server frames', async () => {
-    const { result } = renderHook(() => useOnlineGame());
+    const { result } = renderHook(() => useOnlineTable());
     await startGame(result, 0);
 
     act(() => socket().onmessage?.({ data: 'not json' }));

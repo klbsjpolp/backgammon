@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { createInitialState, type Allowed, type GameState } from '@backgammon/core';
+import { allowedFor, createInitialState, type GameState } from '@backgammon/core';
 import { HeaderSlotContext } from '@/headerSlot';
 import type { LocalGame } from '@/useLocalGame';
 import { useLocalGame } from '@/useLocalGame';
@@ -10,41 +10,19 @@ vi.mock('@/useLocalGame', () => ({ useLocalGame: vi.fn() }));
 
 const useLocalGameMock = vi.mocked(useLocalGame);
 
-const may = (allowed: Partial<Allowed> = {}): Allowed => ({
-  roll: false,
-  double: false,
-  undo: false,
-  respond: false,
-  moves: [],
-  ...allowed,
-});
-
-const baseGame = (): LocalGame => ({
-  state: createInitialState('white'),
-  you: 'white',
-  legalMoves: [],
-  selectableFroms: [],
-  selectedFrom: null,
-  targets: [],
-  isHumanTurn: true,
-  allowed: may({ roll: true, double: true }),
-  autoRoll: false,
-  setAutoRoll: vi.fn(),
+/**
+ * The local game at `state`, allowed exactly what the referee allows the human.
+ * The panel builds its controls from this with the real `useSeat`, so what the
+ * buttons do is `useSeat`'s and `TurnControls`' to test; what is left here is
+ * what only this panel says and where it puts it.
+ */
+const gameAt = (state: GameState = createInitialState('white')): LocalGame => ({
+  seat: { state, you: 'white', allowed: allowedFor(state, 'white'), submit: vi.fn() },
   newGame: vi.fn(),
-  rollDice: vi.fn(),
-  clickPoint: vi.fn(),
-  playOnlyMove: vi.fn(),
-  targetsFrom: () => [],
-  selectFrom: vi.fn(),
-  moveChecker: vi.fn(),
-  clearSelection: vi.fn(),
-  double: vi.fn(),
-  undo: vi.fn(),
-  respond: vi.fn(),
 });
 
-const renderPanel = (overrides: Partial<LocalGame> = {}) => {
-  const game = { ...baseGame(), ...overrides };
+const renderPanel = (state?: GameState) => {
+  const game = gameAt(state);
   useLocalGameMock.mockReturnValue(game);
   render(<LocalPanel />);
   return game;
@@ -62,19 +40,13 @@ describe('LocalPanel', () => {
   });
 
   it('marks the AI turn', () => {
-    renderPanel({ state: createInitialState('black'), isHumanTurn: false });
+    renderPanel(createInitialState('black'));
     expect(screen.getByText(/noir doit lancer \(IA\)/i, { ignore: '.sr-only' })).toBeDefined();
   });
 
-  it('rolls on demand', () => {
-    const game = renderPanel();
-    fireEvent.click(screen.getByRole('button', { name: /^lancer$/i }));
-    expect(game.rollDice).toHaveBeenCalled();
-  });
-
   it('draws the roll on the board, not in the block of buttons', () => {
-    renderPanel({ state: { ...createInitialState('white'), phase: 'moving', roll: [6, 5], remaining: [6, 5] } });
-    const controls = screen.getByRole('button', { name: /^lancer$/i }).parentElement?.parentElement;
+    renderPanel({ ...createInitialState('white'), phase: 'moving', roll: [6, 5], remaining: [6, 5] });
+    const controls = screen.getByRole('button', { name: /^défaire/i }).parentElement?.parentElement;
     const dice = screen.getByLabelText('dés');
     expect(controls?.contains(dice)).toBe(false);
     expect(dice.closest('.board-frame')).not.toBeNull();
@@ -100,21 +72,11 @@ describe('LocalPanel', () => {
       phase: 'gameOver',
       result: { winner: 'white', kind: 'single', points: 1, cubeValue: 1 },
     };
-    const game = renderPanel({ state: over });
+    const game = renderPanel(over);
 
     // Nothing is left to protect, so there is nothing to confirm.
     fireEvent.click(screen.getByRole('button', { name: /nouvelle partie/i }));
     expect(game.newGame).toHaveBeenCalled();
-  });
-
-  it('disables roll when it is not your turn', () => {
-    renderPanel({ state: createInitialState('black'), isHumanTurn: false, allowed: may() });
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: /^lancer$/i }).disabled).toBe(true);
-  });
-
-  it('disables double when the cube is not yours to turn', () => {
-    renderPanel({ allowed: may({ roll: true }) });
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: /^doubler$/i }).disabled).toBe(true);
   });
 
   it('offers take and drop when the AI doubles, and reports the stake', () => {
@@ -124,36 +86,23 @@ describe('LocalPanel', () => {
       doubleOfferedBy: 'black',
       cube: { value: 2, owner: 'black' },
     };
-    const game = renderPanel({ state: offered, allowed: may({ respond: true }), isHumanTurn: false });
+    renderPanel(offered);
 
     expect(
       screen.getByText(/IA propose un doublement — prenez à ×4 ou refusez/i, { ignore: '.sr-only' }),
     ).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: /prendre/i }));
-    expect(game.respond).toHaveBeenCalledWith(true);
-    fireEvent.click(screen.getByRole('button', { name: /refuser/i }));
-    expect(game.respond).toHaveBeenCalledWith(false);
+    expect(screen.getByRole('button', { name: /prendre/i })).toBeDefined();
+    expect(screen.getByRole('button', { name: /refuser/i })).toBeDefined();
   });
 
   it('does not offer take and drop for your own double', () => {
     const offered: GameState = { ...createInitialState('white'), phase: 'doubleOffered', doubleOfferedBy: 'white' };
-    renderPanel({ state: offered, allowed: may() });
+    renderPanel(offered);
 
     // Your own offer: named as yours, and without the stake — you are not the
     // one deciding about it.
     expect(screen.getByText(/vous proposez un doublement$/i, { ignore: '.sr-only' })).toBeDefined();
     expect(screen.queryByRole('button', { name: /prendre/i })).toBeNull();
-  });
-
-  it('hides the clear-selection button while no checker is picked up', () => {
-    renderPanel();
-    expect(screen.queryByRole('button', { name: /^annuler/i })).toBeNull();
-  });
-
-  it('clears a held selection', () => {
-    const game = renderPanel({ selectedFrom: 23 });
-    fireEvent.click(screen.getByRole('button', { name: /^annuler/i }));
-    expect(game.clearSelection).toHaveBeenCalled();
   });
 
   it('announces the final result', () => {
@@ -162,7 +111,7 @@ describe('LocalPanel', () => {
       phase: 'gameOver',
       result: { winner: 'white', kind: 'backgammon', points: 3, cubeValue: 1 },
     };
-    renderPanel({ state: won });
+    renderPanel(won);
     // You are white, so the result is addressed to you rather than narrated.
     expect(screen.getByText(/vous gagnez un backgammon — 3 points/i, { ignore: '.sr-only' })).toBeDefined();
   });
@@ -175,18 +124,18 @@ describe('LocalPanel — a roll nobody could play', () => {
   });
 
   it('says what the AI rolled when it could not move', () => {
-    renderPanel({ state: withNoPlay('black'), isHumanTurn: true });
+    renderPanel(withNoPlay('black'));
     // The turn passed straight back, so this is the only trace of the roll.
     expect(screen.getByText(/IA a fait 6-5 et n'a pas pu jouer/i, { ignore: '.sr-only' })).toBeDefined();
   });
 
   it('says so about your own roll too', () => {
-    renderPanel({ state: withNoPlay('white'), isHumanTurn: false });
+    renderPanel(withNoPlay('white'));
     expect(screen.getByText(/vous avez fait 6-5 et n'avez pas pu jouer/i, { ignore: '.sr-only' })).toBeDefined();
   });
 
   it('lets the line saying so truncate instead of widening the whole page', () => {
-    renderPanel({ state: withNoPlay('black'), isHumanTurn: true });
+    renderPanel(withNoPlay('black'));
     const line = screen.getByText(/IA a fait 6-5/i, { ignore: '.sr-only' });
 
     // `truncate` is `white-space: nowrap`, and the automatic minimum size of a
@@ -218,7 +167,7 @@ describe('LocalPanel — the header menu', () => {
   });
 
   it('portals "Nouvelle partie" into the header slot when one is offered', () => {
-    const game = { ...baseGame() };
+    const game = gameAt();
     useLocalGameMock.mockReturnValue(game);
     render(
       <HeaderSlotContext.Provider value={{ node: slotNode, closeMenu: vi.fn() }}>
@@ -230,7 +179,7 @@ describe('LocalPanel — the header menu', () => {
   });
 
   it('closes the menu once the new game actually starts', () => {
-    const game = { ...baseGame() };
+    const game = gameAt();
     useLocalGameMock.mockReturnValue(game);
     const closeMenu = vi.fn();
     render(
@@ -250,7 +199,7 @@ describe('LocalPanel — the header menu', () => {
 
   it('reports that the header menu has something to offer while the game is on', () => {
     const onHeaderActionChange = vi.fn();
-    useLocalGameMock.mockReturnValue(baseGame());
+    useLocalGameMock.mockReturnValue(gameAt());
     render(<LocalPanel onHeaderActionChange={onHeaderActionChange} />);
     expect(onHeaderActionChange).toHaveBeenCalledWith(true);
   });
@@ -262,7 +211,7 @@ describe('LocalPanel — the header menu', () => {
       phase: 'gameOver',
       result: { winner: 'white', kind: 'single', points: 1, cubeValue: 1 },
     };
-    const game = { ...baseGame(), state: over };
+    const game = gameAt(over);
     useLocalGameMock.mockReturnValue(game);
     render(
       <HeaderSlotContext.Provider value={{ node: slotNode, closeMenu: vi.fn() }}>

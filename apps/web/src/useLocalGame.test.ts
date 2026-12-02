@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { useLocalGame } from './useLocalGame';
+import { useLocalTable } from '@/testing/localGame';
 
 /** Run one beat of the AI's delayed turn — its roll, or one of its checker moves. */
 const runAi = async () => {
@@ -21,26 +21,26 @@ describe('useLocalGame', () => {
   });
 
   it('starts with the human on roll, playing white', () => {
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalTable());
     expect(result.current.you).toBe('white');
     expect(result.current.state.turn).toBe('white');
     expect(result.current.state.phase).toBe('rolling');
-    expect(result.current.isHumanTurn).toBe(true);
-    expect(result.current.legalMoves).toEqual([]);
+    expect(result.current.state.turn).toBe('white');
+    expect(result.current.allowed.moves).toEqual([]);
   });
 
   it('rolls into the moving phase with legal moves offered', () => {
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalTable());
 
     act(() => result.current.rollDice());
 
     expect(result.current.state.phase).toBe('moving');
-    expect(result.current.legalMoves.length).toBeGreaterThan(0);
+    expect(result.current.allowed.moves.length).toBeGreaterThan(0);
     expect(result.current.selectableFroms.length).toBeGreaterThan(0);
   });
 
   it('ignores a roll when it is not the human turn', () => {
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalTable());
     act(() => result.current.rollDice());
     const afterFirst = result.current.state;
 
@@ -49,7 +49,7 @@ describe('useLocalGame', () => {
   });
 
   it('selects a source, offers its targets, and plays the move on the second click', () => {
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalTable());
     act(() => result.current.rollDice());
 
     const from = result.current.selectableFroms[0];
@@ -66,7 +66,7 @@ describe('useLocalGame', () => {
   });
 
   it('takes the last checker back, the one in hand put down with it, until the turn ends', () => {
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalTable());
     act(() => result.current.rollDice());
     const rolled = result.current.state;
     expect(result.current.allowed.moves.length).toBeGreaterThan(0);
@@ -75,7 +75,7 @@ describe('useLocalGame', () => {
     act(() => result.current.undo());
     expect(result.current.state).toBe(rolled);
 
-    const move = result.current.legalMoves[0];
+    const move = result.current.allowed.moves[0];
     act(() => result.current.moveChecker(move.from, move.to));
     expect(result.current.allowed.undo).toBe(true);
 
@@ -87,7 +87,7 @@ describe('useLocalGame', () => {
   });
 
   it('clears a selection that is neither a target nor another source', () => {
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalTable());
     act(() => result.current.rollDice());
 
     const from = result.current.selectableFroms[0];
@@ -101,7 +101,7 @@ describe('useLocalGame', () => {
   });
 
   it('clears the selection on demand', () => {
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalTable());
     act(() => result.current.rollDice());
     act(() => result.current.clickPoint(result.current.selectableFroms[0]));
     expect(result.current.selectedFrom).not.toBeNull();
@@ -111,13 +111,13 @@ describe('useLocalGame', () => {
   });
 
   it('hands the turn to the AI, which rolls and plays on its own', async () => {
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalTable());
     act(() => result.current.rollDice());
 
     // Play the human turn out.
     let guard = 0;
     while (result.current.state.turn === 'white' && result.current.state.phase === 'moving' && guard++ < 10) {
-      const move = result.current.legalMoves[0];
+      const move = result.current.allowed.moves[0];
       act(() => result.current.clickPoint(move.from));
       act(() => result.current.clickPoint(move.to));
     }
@@ -134,7 +134,7 @@ describe('useLocalGame', () => {
   });
 
   it('answers a human double instead of blindly taking it', async () => {
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalTable());
     expect(result.current.allowed.double).toBe(true);
 
     act(() => result.current.double());
@@ -151,7 +151,7 @@ describe('useLocalGame', () => {
   });
 
   it('resets the board on a new game', () => {
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalTable());
     act(() => result.current.rollDice());
     act(() => result.current.clickPoint(result.current.selectableFroms[0]));
 
