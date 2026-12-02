@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { createInitialState } from '@backgammon/core';
-import { riggedDice, scriptedAi } from '@/testing/localGame';
-import { useLocalGame } from './useLocalGame';
+import { riggedDice, scriptedAi, useLocalTable } from '@/testing/localGame';
 
 /**
  * What the AI *chooses* is core's business and is tested there. What this file
@@ -32,11 +31,11 @@ const runAi = async () => {
 };
 
 /** Play the human's turn out with whatever comes first, leaving the AI on roll. */
-const passTurnToAi = (result: { current: ReturnType<typeof useLocalGame> }) => {
+const passTurnToAi = (result: { current: ReturnType<typeof useLocalTable> }) => {
   act(() => result.current.rollDice());
   let guard = 0;
   while (result.current.state.turn === 'white' && result.current.state.phase === 'moving' && guard++ < 10) {
-    const move = result.current.legalMoves[0];
+    const move = result.current.allowed.moves[0];
     act(() => result.current.clickPoint(move.from));
     act(() => result.current.clickPoint(move.to));
   }
@@ -55,7 +54,7 @@ describe('useLocalGame — the pace of an AI turn', () => {
   });
 
   it('spends one die per beat rather than the whole turn at once', async () => {
-    const { result } = renderHook(() => useLocalGame(dice));
+    const { result } = renderHook(() => useLocalTable(dice));
     passTurnToAi(result);
 
     await runAi();
@@ -78,7 +77,7 @@ describe('useLocalGame — the pace of an AI turn', () => {
   });
 
   it('drops a beat that lands on a board the move was not chosen from', async () => {
-    const { result } = renderHook(() => useLocalGame(playsForWhite));
+    const { result } = renderHook(() => useLocalTable(playsForWhite));
     passTurnToAi(result);
     await runAi();
     expect(result.current.state.phase).toBe('moving');

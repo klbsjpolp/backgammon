@@ -1,8 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { BAR } from '@backgammon/core';
-import { riggedDice } from '@/testing/localGame';
-import { useLocalGame } from './useLocalGame';
+import { riggedDice, useLocalTable } from '@/testing/localGame';
 
 /**
  * The shortcut only says anything on a board where one point has a single move
@@ -25,7 +24,7 @@ describe('useLocalGame — a point with one move', () => {
   });
 
   it('plays it outright, spending the die the second click would have', () => {
-    const { result } = renderHook(() => useLocalGame(dice));
+    const { result } = renderHook(() => useLocalTable(dice));
     act(() => result.current.rollDice());
 
     act(() => result.current.playOnlyMove(23));
@@ -38,7 +37,7 @@ describe('useLocalGame — a point with one move', () => {
   });
 
   it('leaves a point that offers a choice to the two clicks', () => {
-    const { result } = renderHook(() => useLocalGame(dice));
+    const { result } = renderHook(() => useLocalTable(dice));
     act(() => result.current.rollDice());
     const rolled = result.current.state;
 
@@ -50,7 +49,7 @@ describe('useLocalGame — a point with one move', () => {
   });
 
   it('does nothing off a point with no move at all, or before the dice are rolled', () => {
-    const { result } = renderHook(() => useLocalGame(dice));
+    const { result } = renderHook(() => useLocalTable(dice));
     const unrolled = result.current.state;
 
     act(() => result.current.playOnlyMove(23));

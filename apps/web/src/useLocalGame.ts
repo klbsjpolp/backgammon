@@ -3,19 +3,16 @@ import {
   allowedFor,
   createInitialState,
   nextAiAction,
-  OFF,
   playAction,
   type Action,
   type Allowed,
   type GameState,
-  type Move,
   type Player,
   type Rng,
 } from '@backgammon/core';
 import { NO_PLAY_HOLD_MS, pendingNoPlay } from '@/lib/noPlay';
 import { loadSavedGame, saveGame } from '@/lib/savedGame';
-import { useAutoRoll } from '@/useAutoRoll';
-import { useCheckerSelection } from '@/useCheckerSelection';
+import type { Seat } from '@/seat';
 import { useGameStats } from '@/useGameStats';
 
 const HUMAN: Player = 'white';
@@ -30,31 +27,15 @@ const AI_DELAY_MS = 600;
  */
 export const AI_MOVE_MS = 400;
 
+/**
+ * A game against the AI on this device: the human's seat, and the one thing
+ * only a local game can do. The AI's beats, the saved game and the stats are
+ * this hook's own and never leave it.
+ */
 export interface LocalGame {
-  state: GameState;
-  /** Color the human plays; the board is drawn from this side. */
-  you: Player;
-  legalMoves: Move[];
-  selectableFroms: number[];
-  selectedFrom: number | null;
-  targets: number[];
-  isHumanTurn: boolean;
-  /** What the human may do right now, as the referee rules it — every control reads this and nothing else. */
-  allowed: Allowed;
-  /** Roll for the human automatically, instead of waiting for the Roll button. */
-  autoRoll: boolean;
-  setAutoRoll: (value: boolean) => void;
+  /** The human's seat — every control on screen is built from it by `useSeat`. */
+  seat: Seat;
   newGame: () => void;
-  rollDice: () => void;
-  clickPoint: (index: number) => void;
-  playOnlyMove: (index: number) => void;
-  targetsFrom: (from: number) => number[];
-  selectFrom: (from: number | null) => void;
-  moveChecker: (from: number, to: number) => void;
-  clearSelection: () => void;
-  double: () => void;
-  undo: () => void;
-  respond: (accept: boolean) => void;
 }
 
 /**
@@ -93,7 +74,6 @@ const aiPause = (ai: Allowed, noPlayToRead: boolean): number | null => {
 
 export const useLocalGame = ({ rng = Math.random, ai = nextAiAction }: LocalGameOptions = {}): LocalGame => {
   const [state, setState] = useState<GameState>(() => loadSavedGame() ?? createInitialState(HUMAN));
-  const [autoRoll, setAutoRoll] = useState(false);
 
   /*
    * Every change, the finished game included. The game used to live only in this
@@ -111,43 +91,19 @@ export const useLocalGame = ({ rng = Math.random, ai = nextAiAction }: LocalGame
   useEffect(() => saveGame(state), [state]);
   useGameStats(state, { mode: 'local', aiPlayer: AI });
 
-  const isHumanTurn = state.turn === HUMAN;
   const allowed = useMemo(() => allowedFor(state, HUMAN), [state]);
   // The AI's record only says *when* it has something to decide, which sets the
   // pause before it; what it decides is asked when the pause is over.
   const aiAllowed = useMemo(() => allowedFor(state, AI), [state]);
 
-  const play = useCallback((action: Action) => setState((s) => rule(s, HUMAN, action, rng)), [rng]);
+  const submit = useCallback((action: Action) => setState((s) => rule(s, HUMAN, action, rng)), [rng]);
+  const seat = useMemo<Seat>(() => ({ state, you: HUMAN, allowed, submit }), [state, allowed, submit]);
 
-  // Holding a checker and putting it down, by click or by drag. The move goes to
-  // the referee as the player's choice of checker, point and die; the engine's
-  // own copy of it is what gets played.
-  const selection = useCheckerSelection(allowed.moves, (move) =>
-    play({ type: 'move', from: move.from, to: move.to, die: move.die }),
-  );
-  const { clearSelection } = selection;
+  // A checker held in the game being replaced lets go by itself: the new one
+  // opens with nothing to move — see `useCheckerSelection`.
+  const newGame = useCallback(() => setState(createInitialState(HUMAN)), []);
 
-  const newGame = useCallback(() => {
-    clearSelection();
-    setState(createInitialState(HUMAN));
-  }, [clearSelection]);
-
-  const rollDice = useCallback(() => play({ type: 'roll' }), [play]);
-  const double = useCallback(() => play({ type: 'offerDouble' }), [play]);
-
-  // The checker in hand is dropped with the move: it may be the one going back,
-  // and a ring on a point that has just emptied holds nothing.
-  const undo = useCallback(() => {
-    clearSelection();
-    play({ type: 'undo' });
-  }, [clearSelection, play]);
-
-  const respond = useCallback((accept: boolean) => play({ type: 'respondDouble', accept }), [play]);
-
-  // The roll that could not be played is drawn where this roll's dice go, so an
-  // auto-roll waits for it to have been seen — see `useAutoRoll`.
   const noPlayToRead = pendingNoPlay(state) !== null;
-  useAutoRoll(autoRoll, allowed.roll, rollDice, noPlayToRead);
 
   // Drive the AI: wait, then ask it what it does and hand that to the referee —
   // offer a double or roll, play its turn a checker at a time, or answer the
@@ -182,21 +138,5 @@ export const useLocalGame = ({ rng = Math.random, ai = nextAiAction }: LocalGame
     // leaves the delay where it was, and the next beat still has to wait.
   }, [state, aiDelay, ai, rng]);
 
-  return {
-    ...selection,
-    state,
-    you: HUMAN,
-    legalMoves: allowed.moves,
-    isHumanTurn,
-    allowed,
-    autoRoll,
-    setAutoRoll,
-    newGame,
-    rollDice,
-    double,
-    undo,
-    respond,
-  };
+  return { seat, newGame };
 };
-
-export { OFF };

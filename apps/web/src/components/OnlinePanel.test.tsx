@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { allowedFor, createInitialState, applyRoll, type GameState } from '@backgammon/core';
+import { allowedFor, createInitialState, type GameState } from '@backgammon/core';
 import { HeaderSlotContext } from '@/headerSlot';
 import type { OnlineGame, OnlineStatus } from '@/online/useOnlineGame';
 import { useOnlineGame } from '@/online/useOnlineGame';
@@ -15,29 +15,12 @@ const baseGame = (): OnlineGame => ({
   error: null,
   session: null,
   room: null,
-  myPlayer: null,
-  state: null,
-  selectableFroms: [],
-  selectedFrom: null,
-  targets: [],
+  seat: null,
   hostRoom: vi.fn().mockResolvedValue(undefined),
   joinRoom: vi.fn().mockResolvedValue(undefined),
   setReady: vi.fn(),
   start: vi.fn(),
   leave: vi.fn(),
-  autoRoll: false,
-  setAutoRoll: vi.fn(),
-  allowed: { roll: false, double: false, undo: false, respond: false, moves: [] },
-  rollDice: vi.fn(),
-  undo: vi.fn(),
-  clickPoint: vi.fn(),
-  playOnlyMove: vi.fn(),
-  targetsFrom: () => [],
-  selectFrom: vi.fn(),
-  moveChecker: vi.fn(),
-  clearSelection: vi.fn(),
-  double: vi.fn(),
-  respond: vi.fn(),
 });
 
 const renderPanel = (overrides: Partial<OnlineGame> = {}) => {
@@ -70,18 +53,20 @@ const room = (readyStates: ('ready' | 'never-ready')[]) => ({
   version: 1,
 });
 
-/** Black's seat in a game under way, allowed whatever the referee allows black on `state`. */
-const playing = (overrides: Partial<OnlineGame> = {}): Partial<OnlineGame> => {
-  const state = overrides.state ?? createInitialState('black');
-  return {
-    status: 'playing',
-    session: session(1),
-    myPlayer: 'black',
-    state,
-    allowed: allowedFor(state, 'black'),
-    ...overrides,
-  };
-};
+/**
+ * Black's seat in a game under way, allowed whatever the referee allows black
+ * on `state`. The panel builds its controls from it with the real `useSeat`, so
+ * what the buttons do is `useSeat`'s and `TurnControls`' to test.
+ */
+const playing = ({
+  state = createInitialState('black'),
+  ...overrides
+}: Partial<OnlineGame> & { state?: GameState } = {}): Partial<OnlineGame> => ({
+  status: 'playing',
+  session: session(1),
+  seat: { state, you: 'black', allowed: allowedFor(state, 'black'), submit: vi.fn() },
+  ...overrides,
+});
 
 beforeEach(() => {
   useOnlineGameMock.mockReset();
@@ -164,56 +149,6 @@ describe('OnlinePanel', () => {
       expect(points.at(-1)?.dataset.point).toBe('23');
       expect(screen.getByRole<HTMLButtonElement>('button', { name: /noirs sortis/i }).disabled).toBe(false);
       expect(screen.getByRole<HTMLButtonElement>('button', { name: /blancs sortis/i }).disabled).toBe(true);
-    });
-
-    it('enables roll on your turn', () => {
-      const game = renderPanel(playing());
-      fireEvent.click(screen.getByRole('button', { name: /^lancer$/i }));
-      expect(game.rollDice).toHaveBeenCalled();
-    });
-
-    it('disables roll while the opponent is on roll', () => {
-      const notYours = createInitialState('white');
-      renderPanel(
-        playing({
-          state: notYours,
-        }),
-      );
-      expect(screen.getByRole<HTMLButtonElement>('button', { name: /^lancer$/i }).disabled).toBe(true);
-    });
-
-    it('enables double when the cube is centred and it is your roll', () => {
-      const game = renderPanel(playing());
-      fireEvent.click(screen.getByRole('button', { name: /^doubler$/i }));
-      expect(game.double).toHaveBeenCalled();
-    });
-
-    it('disables double when the opponent owns the cube', () => {
-      const owned: GameState = { ...createInitialState('black'), cube: { value: 2, owner: 'white' } };
-      renderPanel(playing({ state: owned }));
-      expect(screen.getByRole<HTMLButtonElement>('button', { name: /^doubler$/i }).disabled).toBe(true);
-    });
-
-    it('cannot double in the middle of a move', () => {
-      const moving = applyRoll(createInitialState('black'), [3, 1]);
-      renderPanel(playing({ state: moving }));
-      expect(screen.getByRole<HTMLButtonElement>('button', { name: /^doubler$/i }).disabled).toBe(true);
-    });
-
-    it('offers take and drop only to the seat the double was aimed at', () => {
-      const offered: GameState = { ...createInitialState('black'), phase: 'doubleOffered', doubleOfferedBy: 'white' };
-      const game = renderPanel(playing({ state: offered }));
-
-      fireEvent.click(screen.getByRole('button', { name: /prendre/i }));
-      expect(game.respond).toHaveBeenCalledWith(true);
-      fireEvent.click(screen.getByRole('button', { name: /refuser/i }));
-      expect(game.respond).toHaveBeenCalledWith(false);
-    });
-
-    it('hides take and drop from the seat that offered the double', () => {
-      const offered: GameState = { ...createInitialState('black'), phase: 'doubleOffered', doubleOfferedBy: 'black' };
-      renderPanel(playing({ state: offered }));
-      expect(screen.queryByRole('button', { name: /prendre/i })).toBeNull();
     });
 
     it('announces the result from the seat point of view', () => {

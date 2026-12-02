@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { createInitialState, type Board } from '@backgammon/core';
-import { riggedDice, startFrom } from '@/testing/localGame';
-import { useLocalGame } from './useLocalGame';
+import { riggedDice, startFrom, useLocalTable } from '@/testing/localGame';
 
 /**
  * The one position where a roll is unplayable whatever it is: a checker on the
@@ -42,7 +41,7 @@ describe('useLocalGame — a roll the human could not play', () => {
   };
 
   it('holds the AI back long enough for the dice to be read', async () => {
-    const { result } = renderHook(() => useLocalGame(dice));
+    const { result } = renderHook(() => useLocalTable(dice));
     act(() => result.current.rollDice());
 
     // The rules hand the turn straight back inside the same update, and

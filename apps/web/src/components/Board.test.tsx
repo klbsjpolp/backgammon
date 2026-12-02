@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { BAR, createInitialState, OFF, type GameState, type Player } from '@backgammon/core';
-import { Board, type BoardController } from './Board';
+import { Board, type BoardControls } from './Board';
 
 const bearingOffState = (turn: Player): GameState => {
   const points = new Array<number>(24).fill(0);
@@ -17,7 +17,7 @@ const bearingOffState = (turn: Player): GameState => {
   };
 };
 
-const controllerFor = (you: Player, overrides: Partial<BoardController> = {}): BoardController => ({
+const controlsFor = (you: Player, overrides: Partial<BoardControls> = {}): BoardControls => ({
   state: bearingOffState(you),
   you,
   selectableFroms: [you === 'white' ? 2 : 21],
@@ -37,17 +37,17 @@ const renderedPoints = () =>
 
 describe('Board', () => {
   it('renders all 24 points for either side', () => {
-    render(<Board controller={controllerFor('white')} />);
+    render(<Board controls={controlsFor('white')} />);
     expect(renderedPoints()).toHaveLength(24);
   });
 
   it('puts each player home board in the bottom-right, next to their tray', () => {
-    const { unmount } = render(<Board controller={controllerFor('white')} />);
+    const { unmount } = render(<Board controls={controlsFor('white')} />);
     // White bears off past index 0, so its ace point is the last one drawn.
     expect(renderedPoints().at(-1)).toBe(0);
     unmount();
 
-    render(<Board controller={controllerFor('black')} />);
+    render(<Board controls={controlsFor('black')} />);
     // Black is the mirror: it bears off past index 23.
     expect(renderedPoints().at(-1)).toBe(23);
   });
@@ -60,11 +60,11 @@ describe('Board', () => {
       const half = dice.closest('.board-frame > *');
       return Array.from(half?.parentElement?.children ?? []).indexOf(half as Element);
     };
-    const yours = render(<Board controller={controllerFor('white')} />);
+    const yours = render(<Board controls={controlsFor('white')} />);
     const yourHalf = halfOf();
     yours.unmount();
 
-    render(<Board controller={controllerFor('white', { state: bearingOffState('black') })} />);
+    render(<Board controls={controlsFor('white', { state: bearingOffState('black') })} />);
     const theirHalf = halfOf();
     // Frame children: left half, bar, right half, trays.
     expect([yourHalf, theirHalf]).toEqual([2, 0]);
@@ -74,10 +74,10 @@ describe('Board', () => {
     // Black has just played its last checker: the turn is white's to roll and
     // `roll` is cleared. Without the kept throw, what black played was gone.
     const theirs: GameState = { ...bearingOffState('black'), roll: [4, 2], remaining: [2] };
-    const { rerender } = render(<Board controller={controllerFor('white', { state: theirs })} />);
+    const { rerender } = render(<Board controls={controlsFor('white', { state: theirs })} />);
     rerender(
       <Board
-        controller={controllerFor('white', {
+        controls={controlsFor('white', {
           state: { ...theirs, turn: 'white', phase: 'rolling', roll: null, remaining: [] },
         })}
       />,
@@ -91,19 +91,19 @@ describe('Board', () => {
   });
 
   it('forgets the last throw once a new game is set up', () => {
-    const { rerender } = render(<Board controller={controllerFor('white')} />);
-    rerender(<Board controller={controllerFor('white', { state: createInitialState('white') })} />);
+    const { rerender } = render(<Board controls={controlsFor('white')} />);
+    rerender(<Board controls={controlsFor('white', { state: createInitialState('white') })} />);
     expect(screen.queryByRole('group', { name: /dés/ })).toBeNull();
   });
 
   it('keeps the dice out of the way of a checker under them', () => {
-    render(<Board controller={controllerFor('white')} />);
+    render(<Board controls={controlsFor('white')} />);
     expect(screen.getByLabelText('dés').closest('.pointer-events-none')).not.toBeNull();
   });
 
   it('lets white bear off by clicking its own tray', () => {
     const clickPoint = vi.fn();
-    render(<Board controller={controllerFor('white', { clickPoint })} />);
+    render(<Board controls={controlsFor('white', { clickPoint })} />);
 
     fireEvent.click(screen.getByRole('button', { name: /blancs sortis/i }));
     expect(clickPoint).toHaveBeenCalledWith(OFF);
@@ -111,7 +111,7 @@ describe('Board', () => {
 
   it('lets black bear off by clicking its own tray', () => {
     const clickPoint = vi.fn();
-    render(<Board controller={controllerFor('black', { clickPoint })} />);
+    render(<Board controls={controlsFor('black', { clickPoint })} />);
 
     fireEvent.click(screen.getByRole('button', { name: /noirs sortis/i }));
     expect(clickPoint).toHaveBeenCalledWith(OFF);
@@ -119,7 +119,7 @@ describe('Board', () => {
 
   it('leaves the opponent tray inert', () => {
     const clickPoint = vi.fn();
-    render(<Board controller={controllerFor('black', { clickPoint })} />);
+    render(<Board controls={controlsFor('black', { clickPoint })} />);
 
     const opponentTray = screen.getByRole<HTMLButtonElement>('button', { name: /blancs sortis/i });
     expect(opponentTray.disabled).toBe(true);
@@ -128,14 +128,14 @@ describe('Board', () => {
   });
 
   it('names your tray as a destination while bearing off is one, and only then', () => {
-    const { rerender } = render(<Board controller={controllerFor('white')} />);
+    const { rerender } = render(<Board controls={controlsFor('white')} />);
 
     const tray = screen.getByRole('button', { name: /blancs sortis/i });
     expect(tray.getAttribute('aria-label')).toMatch(/destination possible du pion tenu$/);
     expect(tray.getAttribute('aria-disabled')).toBeNull();
     expect(tray.getAttribute('tabindex')).toBeNull();
 
-    rerender(<Board controller={controllerFor('white', { targets: [] })} />);
+    rerender(<Board controls={controlsFor('white', { targets: [] })} />);
     expect(tray.getAttribute('aria-label')).not.toMatch(/destination/);
     expect(tray.getAttribute('aria-disabled')).toBe('true');
     expect(tray.getAttribute('tabindex')).toBe('-1');
@@ -146,7 +146,7 @@ describe('Board', () => {
     const state = bearingOffState('black');
     render(
       <Board
-        controller={controllerFor('black', {
+        controls={controlsFor('black', {
           clickPoint,
           state: { ...state, board: { ...state.board, bar: { white: 1, black: 2 } } },
         })}
@@ -159,7 +159,7 @@ describe('Board', () => {
 
   it('plays a point only move on a double click', () => {
     const playOnlyMove = vi.fn();
-    render(<Board controller={controllerFor('white', { playOnlyMove })} />);
+    render(<Board controls={controlsFor('white', { playOnlyMove })} />);
 
     const point = screen.getByLabelText(/^flèche 3,/);
     // The clicks a double click is made of arrive first, and select as they always do.
@@ -175,7 +175,7 @@ describe('Board', () => {
     const state = bearingOffState('white');
     render(
       <Board
-        controller={controllerFor('white', {
+        controls={controlsFor('white', {
           playOnlyMove,
           state: { ...state, board: { ...state.board, bar: { white: 1, black: 0 } } },
         })}
@@ -193,14 +193,14 @@ describe('Board', () => {
   it('ignores a double click whose first click already moved a checker', () => {
     const playOnlyMove = vi.fn();
     const state = bearingOffState('white');
-    const { rerender } = render(<Board controller={controllerFor('white', { playOnlyMove, state })} />);
+    const { rerender } = render(<Board controls={controlsFor('white', { playOnlyMove, state })} />);
 
     // Clicking a source and then double-clicking the destination: the first of
     // those two clicks lands the checker, and the shortcut must not spend a
     // second die on it.
     fireEvent.click(screen.getByLabelText(/^flèche 3,/));
     const landed = { ...state, board: { ...state.board, points: state.board.points.map((c, i) => (i === 2 ? 4 : c)) } };
-    rerender(<Board controller={controllerFor('white', { playOnlyMove, state: landed })} />);
+    rerender(<Board controls={controlsFor('white', { playOnlyMove, state: landed })} />);
     fireEvent.click(screen.getByLabelText(/^flèche 3,/));
     fireEvent.dblClick(screen.getByLabelText(/^flèche 3,/));
 
@@ -211,7 +211,7 @@ describe('Board', () => {
     const state = bearingOffState('white');
     const points = [...state.board.points];
     points[2] = 8; // more than the five checkers a point draws, so the count shows
-    render(<Board controller={controllerFor('white', { state: { ...state, board: { ...state.board, points } } })} />);
+    render(<Board controls={controlsFor('white', { state: { ...state, board: { ...state.board, points } } })} />);
 
     // The size has to survive `cn()` — merged next to the checker's text colour it
     // was being classified as a colour and dropped, leaving the count at body size.
@@ -225,7 +225,7 @@ describe('Board', () => {
     points[2] = 2;
     points[4] = 5;
     points[5] = 9; // deeper than five, which is where the old cap used to kick in
-    render(<Board controller={controllerFor('white', { state: { ...state, board: { ...state.board, points } } })} />);
+    render(<Board controls={controlsFor('white', { state: { ...state, board: { ...state.board, points } } })} />);
 
     const depthOn = (point: number) =>
       screen
@@ -248,7 +248,7 @@ describe('Board', () => {
     // it. Both views are checked because the rows are mirrored for black and the
     // orientation is a property of the *row*, not of the index in it.
     for (const you of ['white', 'black'] as const) {
-      const { unmount } = render(<Board controller={controllerFor(you)} />);
+      const { unmount } = render(<Board controls={controlsFor(you)} />);
       const orientationOf = (point: number) =>
         screen.getByLabelText(new RegExp(`^flèche ${point},`)).dataset.orientation;
 
@@ -263,7 +263,7 @@ describe('Board', () => {
 
 describe('Board — the doubling cube', () => {
   const cubeFor = (you: Player, cube: GameState['cube']) => {
-    render(<Board controller={controllerFor(you, { state: { ...bearingOffState(you), cube } })} />);
+    render(<Board controls={controlsFor(you, { state: { ...bearingOffState(you), cube } })} />);
     return screen.getByRole('img', { name: /^videau/ });
   };
 
@@ -291,27 +291,27 @@ describe('Board — what it says out loud', () => {
   it('numbers the points the way the player counts them, from either side', () => {
     // The engine's array index is 0..23 in white's direction; a player counts
     // 1..24 from their own home, so the two sides disagree on every point.
-    const { unmount } = render(<Board controller={controllerFor('white')} />);
+    const { unmount } = render(<Board controls={controlsFor('white')} />);
     // White's ace point is index 0 — the one it bears off from.
     expect(screen.getByLabelText(/^flèche 1,/).dataset.point).toBe('0');
     expect(screen.getByLabelText(/^flèche 24,/).dataset.point).toBe('23');
     unmount();
 
-    render(<Board controller={controllerFor('black')} />);
+    render(<Board controls={controlsFor('black')} />);
     // Black bears off past index 23, so that is *its* ace point.
     expect(screen.getByLabelText(/^flèche 1,/).dataset.point).toBe('23');
     expect(screen.getByLabelText(/^flèche 24,/).dataset.point).toBe('0');
   });
 
   it('reads out who is standing on a point and how many', () => {
-    render(<Board controller={controllerFor('white')} />);
+    render(<Board controls={controlsFor('white')} />);
     expect(screen.getByLabelText(/^flèche 3, 3 pions blancs/)).toBeDefined();
     expect(screen.getByLabelText(/^flèche 22, 3 pions noirs/)).toBeDefined();
     expect(screen.getByLabelText(/^flèche 2, vide/)).toBeDefined();
   });
 
   it('says which points are in play and leaves the rest out of the tab order', () => {
-    render(<Board controller={controllerFor('white')} />);
+    render(<Board controls={controlsFor('white')} />);
 
     const held = screen.getByLabelText(/^flèche 3, .*vous tenez le pion à déplacer/);
     expect(held.getAttribute('aria-pressed')).toBe('true');
@@ -326,7 +326,7 @@ describe('Board — what it says out loud', () => {
 
   it('puts the checkers borne off away in the tray rather than counting them', () => {
     const state = bearingOffState('white');
-    const { container } = render(<Board controller={controllerFor('white', { state })} />);
+    const { container } = render(<Board controls={controlsFor('white', { state })} />);
 
     const tray = screen.getByRole('button', { name: /blancs sortis, 12 sur 15/i });
     expect(tray.querySelectorAll('[data-pile="off-white"] > *')).toHaveLength(12);
@@ -338,7 +338,7 @@ describe('Board — what it says out loud', () => {
     const state = bearingOffState('white');
     render(
       <Board
-        controller={controllerFor('white', {
+        controls={controlsFor('white', {
           state: { ...state, board: { ...state.board, bar: { white: 2, black: 1 } } },
         })}
       />,
@@ -354,7 +354,7 @@ describe('Board — what it says out loud', () => {
     const state = bearingOffState('white');
     render(
       <Board
-        controller={controllerFor('white', {
+        controls={controlsFor('white', {
           state: { ...state, board: { ...state.board, bar: { white: 1, black: 0 } } },
           selectableFroms: [BAR],
           selectedFrom: BAR,
