@@ -142,8 +142,10 @@ Load the skill before changing what the rule covers; the one-liners are here so 
 - **One live region, always mounted.** `TurnAnnouncer` is the only one and sits beside `GameLayout`, not inside
   `TurnStatus`; anything that moves the status leaves it where it is. Points out of play are `aria-disabled` with
   `tabIndex={-1}`, never `disabled`.
-- **Both game modes share their chrome.** `TurnStatus`, `TurnControls` and `useCheckerSelection` are the one copy;
-  the panels differ only in wiring. A drag goes through the same selection (`selectFrom`, `moveChecker`), and its
+- **Both game modes play from one seat.** A `Seat` (state, player, `allowed`, `submit`) is all that differs between
+  them; `useSeat` builds every control from it, and `Board` and `TurnControls` take its controls as one prop. A
+  control goes in `useSeat`, never in a game hook or a panel. A drag goes through the same selection (`selectFrom`,
+  `moveChecker`), and its
   scroll lock (`touch-action: none` plus a cancelled `touchmove`) is what keeps iOS from stealing it.
 - The rules engine is the state machine (`phase`: rolling → moving → doubleOffered → gameOver). React hooks drive it;
   there is no XState here on purpose.

@@ -1,6 +1,6 @@
 ---
 name: web-interaction
-description: Change how the web app's game is played or heard — the turn status and controls, selecting, clicking or dragging a checker, the screen-reader announcer, fullscreen, or moving the app onto a new release (service worker, reload). Use when editing LocalPanel, OnlinePanel, TurnStatus, TurnControls, TurnAnnouncer, useCheckerSelection, useCheckerDrag, useAppUpdates or lib/serviceWorker.ts.
+description: Change how the web app's game is played or heard — the turn status and controls, selecting, clicking or dragging a checker, the screen-reader announcer, fullscreen, or moving the app onto a new release (service worker, reload). Use when editing LocalPanel, OnlinePanel, TurnStatus, TurnControls, TurnAnnouncer, useSeat, useCheckerSelection, useCheckerDrag, useAppUpdates or lib/serviceWorker.ts.
 ---
 
 # Playing a move, hearing it, and updating under it
@@ -23,12 +23,18 @@ relocates the status must leave the announcer where it is.
 Points out of play are `aria-disabled` with `tabIndex={-1}`, not `disabled`, which drops them from the accessible
 tree in some readers. DECISIONS.md → **Accessibility**.
 
-## Both game modes share their chrome
+## Both game modes play from one seat
 
-`TurnStatus` and `TurnControls` are common to `LocalPanel` and `OnlinePanel`; only the wiring differs. Don't write
-status text in a panel — that is exactly how the two drifted apart before. The same goes for holding a checker and
-playing it: `useCheckerSelection` is the one copy, and the two games differ only in what playing a move does (apply
-it locally, or relay it to the host).
+`TurnStatus` and `TurnControls` are common to `LocalPanel` and `OnlinePanel`. Don't write status text in a panel —
+that is exactly how the two drifted apart before. The same goes for every control: each game hook hands over a `Seat`
+(`seat.ts` — the state, the player, what the referee allows, and `submit(action)`), and `useSeat` builds the
+selection, auto-roll and the roll/double/undo/respond callbacks from it, checking each against `allowed` once. The
+two games differ only behind `submit` — the referee in a state updater locally, the host or the relay online — so a
+new control goes in `useSeat` and is in both modes at once. `Board` and `TurnControls` take the controls as one prop;
+don't re-spell `allowed` into flags on the way.
+
+A held checker lets go by itself once there is nothing to move (`useCheckerSelection`), which is what covers a new
+game started with a checker in hand — no caller clears it for that.
 
 The rules engine is the state machine (`phase`: rolling → moving → doubleOffered → gameOver). React hooks drive it;
 there is no XState here on purpose.
