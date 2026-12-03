@@ -1,144 +1,125 @@
 import { describe, expect, it } from 'vitest';
-import { allowedFor, createInitialState, createRng } from '@backgammon/core';
-import { BackgammonHost, RefusedAction, parseGameState, parseHostSnapshot } from '../src/index.js';
+import { allowedFor, createInitialState, createRng, type Action, type Rng } from '@backgammon/core';
+import {
+  currentSeat,
+  parseGameState,
+  parseHostSnapshot,
+  playOnSeat,
+  seatOf,
+  seatPlayers,
+  startHost,
+  type Host,
+} from '../src/index.js';
 
-const newHost = (seating = [0, 1], seed = 7) =>
-  new BackgammonHost({ seating, config: { startingPlayer: 'white' }, rng: createRng(seed) });
+const newHost = (seating = [0, 1]) => startHost({ seating, config: { startingPlayer: 'white' } });
 
-/** What the referee allows the player on `seat`, on the host's current board — what that seat's guest would read. */
-const allowedOn = (host: BackgammonHost, seat: number) => allowedFor(host.getState(), host.playerForSeat(seat)!);
+/** Play `action` for `seat`, failing the test on a refusal — the steps a test takes to reach a position. */
+const play = (host: Host, seat: number, action: Action, rng: Rng = createRng(7)): Host => {
+  const ruling = playOnSeat(host, seat, action, rng);
+  if (!ruling.ok) throw new Error(`refused ${action.type}: ${ruling.refusal}`);
+  return ruling.host;
+};
 
-describe('BackgammonHost', () => {
-  it('maps seats to colors in seating order', () => {
+/** Why `action` from `seat` was refused, or null when it was played. */
+const refusalOf = (host: Host, seat: number, action: Action) => {
+  const ruling = playOnSeat(host, seat, action, createRng(7));
+  return ruling.ok ? null : ruling.refusal;
+};
+
+/** What the referee allows the player on `seat`, on the host's board — what that seat's guest would read. */
+const allowedOn = (host: Host, seat: number) => allowedFor(host.state, host.players[seat]);
+
+/** A host as a successor receives it: through JSON, which turns seat keys into strings. */
+const overTheWire = (host: Host): Host => parseHostSnapshot(JSON.parse(JSON.stringify(host)))!;
+
+describe('the host', () => {
+  it('seats white on the first seat and black on the second, for the host and a guest alike', () => {
+    expect(seatPlayers([3, 5])).toEqual({ 3: 'white', 5: 'black' });
     const host = newHost([3, 5]);
-    expect(host.playerForSeat(3)).toBe('white');
-    expect(host.playerForSeat(5)).toBe('black');
-    expect(host.currentSeatIndex()).toBe(3); // white starts
+    expect(host.players).toEqual({ 3: 'white', 5: 'black' });
+    expect(seatOf(host, 'black')).toBe(5);
+    expect(currentSeat(host)).toBe(3); // white starts
   });
 
-  it('rolls authoritatively and accepts a legal move from the seat on roll', () => {
-    const host = newHost();
-    host.applyAction(0, { type: 'roll' });
-    expect(host.getState().phase).toBe('moving');
-    const { moves } = allowedOn(host, 0);
-    expect(moves.length).toBeGreaterThan(0);
-
-    const move = moves[0];
-    expect(() => host.applyAction(0, { type: 'move', from: move.from, to: move.to, die: move.die })).not.toThrow();
+  it('refuses a seating that is not two seats', () => {
+    expect(() => startHost({ seating: [0] })).toThrow(/exactly two seats/);
   });
 
-  it('rejects actions from the seat not on roll', () => {
-    const host = newHost();
-    expect(() => host.applyAction(1, { type: 'roll' })).toThrow(/not your turn/);
+  it('rolls authoritatively and plays a legal move from the seat on roll', () => {
+    const rolled = play(newHost(), 0, { type: 'roll' });
+    expect(rolled.state.phase).toBe('moving');
+    const [move] = allowedOn(rolled, 0).moves;
+    expect(refusalOf(rolled, 0, { type: 'move', from: move.from, to: move.to, die: move.die })).toBeNull();
   });
 
-  it('throws the referee’s refusal along with its message, and keeps seats to itself', () => {
+  it('returns a new host and leaves the one it was given as it was', () => {
     const host = newHost();
-    const refusal = (() => {
-      try {
-        host.applyAction(1, { type: 'roll' });
-      } catch (e) {
-        return e;
-      }
-    })();
-    expect(refusal).toBeInstanceOf(RefusedAction);
-    expect(refusal).toMatchObject({ refusal: 'notYourTurn', message: 'not your turn' });
-    // Not a refusal: the referee rules on players, and a seat outside the room is not one.
-    expect(() => host.applyAction(7, { type: 'roll' })).toThrow(/unknown seat 7/);
-    expect(() => host.applyAction(7, { type: 'roll' })).not.toThrow(RefusedAction);
+    const rolled = play(host, 0, { type: 'roll' });
+    expect(rolled).not.toBe(host);
+    expect(host.state.phase).toBe('rolling');
   });
 
-  it('rejects an illegal move', () => {
+  it('hands back the referee’s refusal as a value', () => {
     const host = newHost();
-    host.applyAction(0, { type: 'roll' });
-    expect(() => host.applyAction(0, { type: 'move', from: 99, to: 0, die: 1 })).toThrow(/illegal move/);
+    expect(refusalOf(host, 1, { type: 'roll' })).toBe('notYourTurn');
+    expect(refusalOf(play(host, 0, { type: 'roll' }), 0, { type: 'move', from: 99, to: 0, die: 1 })).toBe(
+      'illegalMove',
+    );
+  });
+
+  it('keeps seats to itself: a seat outside the game is its refusal, not the referee’s', () => {
+    expect(refusalOf(newHost(), 7, { type: 'roll' })).toBe('unknownSeat');
   });
 
   it('handles a doubling cube offer and take', () => {
-    const host = newHost();
-    host.applyAction(0, { type: 'offerDouble' });
-    expect(host.getState().phase).toBe('doubleOffered');
+    const offered = play(newHost(), 0, { type: 'offerDouble' });
+    expect(offered.state.phase).toBe('doubleOffered');
     // The offerer cannot answer their own double.
-    expect(() => host.applyAction(0, { type: 'respondDouble', accept: true })).toThrow(/not your double/);
-    host.applyAction(1, { type: 'respondDouble', accept: true });
-    expect(host.getState().cube).toEqual({ value: 2, owner: 'black' });
+    expect(refusalOf(offered, 0, { type: 'respondDouble', accept: true })).toBe('notYourDoubleToAnswer');
+    expect(play(offered, 1, { type: 'respondDouble', accept: true }).state.cube).toEqual({ value: 2, owner: 'black' });
   });
 
   it('starts the player on the server-chosen seat', () => {
-    const host = new BackgammonHost({ seating: [0, 1], startingSeatIndex: 1, rng: createRng(2) });
-    expect(host.getState().turn).toBe('black');
-    expect(host.currentSeatIndex()).toBe(1);
+    const host = startHost({ seating: [0, 1], startingSeatIndex: 1 });
+    expect(host.state.turn).toBe('black');
+    expect(currentSeat(host)).toBe(1);
   });
 
   it('hands the turn to the other seat after a full turn (online exchange)', () => {
-    const host = new BackgammonHost({ seating: [0, 1], startingSeatIndex: 0, rng: createRng(3) });
-    host.applyAction(0, { type: 'roll' });
+    let host = play(startHost({ seating: [0, 1], startingSeatIndex: 0 }), 0, { type: 'roll' }, createRng(3));
     let guard = 0;
-    while (host.getState().turn === 'white' && host.getState().phase === 'moving' && guard++ < 10) {
-      const move = allowedOn(host, 0).moves[0];
-      host.applyAction(0, { type: 'move', from: move.from, to: move.to, die: move.die });
+    while (host.state.turn === 'white' && host.state.phase === 'moving' && guard++ < 10) {
+      const [move] = allowedOn(host, 0).moves;
+      host = play(host, 0, { type: 'move', from: move.from, to: move.to, die: move.die });
     }
-    expect(host.getState().turn).toBe('black');
-    expect(host.currentSeatIndex()).toBe(1);
+    expect(host.state.turn).toBe('black');
+    expect(currentSeat(host)).toBe(1);
     // The other seat (a guest) may now act; the seat that just played may not.
-    expect(() => host.applyAction(1, { type: 'roll' })).not.toThrow();
-    expect(() => host.applyAction(0, { type: 'roll' })).toThrow(/not your turn/);
+    expect(refusalOf(host, 1, { type: 'roll' })).toBeNull();
+    expect(refusalOf(host, 0, { type: 'roll' })).toBe('notYourTurn');
   });
 
-  it('round-trips through a snapshot', () => {
-    const host = newHost();
-    host.applyAction(0, { type: 'roll' });
-    const snap = host.snapshot();
-
-    const restored = new BackgammonHost({ seating: [0, 1], rng: createRng(1) });
-    restored.restore(snap);
-    expect(restored.getState()).toEqual(host.getState());
-    expect(allowedOn(restored, 0).moves).toEqual(allowedOn(host, 0).moves);
-  });
-
-  it('restores the seating from the snapshot, not the instance it is restored into', () => {
+  it('is resumed from its snapshot by a successor, seats and all', () => {
     // A snapshot is relayed to whichever client takes over as host, and that
-    // client may have built its own host with different seats.
-    const host = newHost([4, 9]);
-    const snap = host.snapshot();
+    // client knows nothing of the seating but what the snapshot says.
+    const host = play(newHost([4, 9]), 4, { type: 'roll' });
+    const successor = overTheWire(host);
 
-    const takeover = new BackgammonHost({ seating: [0, 1], rng: createRng(1) });
-    takeover.restore(snap);
-
-    expect(takeover.playerForSeat(4)).toBe('white');
-    expect(takeover.playerForSeat(9)).toBe('black');
-    expect(takeover.playerForSeat(0)).toBeUndefined();
-    expect(takeover.currentSeatIndex()).toBe(4);
-    expect(() => takeover.applyAction(9, { type: 'roll' })).toThrow(/not your turn/);
-  });
-
-  it('survives a snapshot that has been through JSON (string seat keys)', () => {
-    const host = newHost([2, 6]);
-    host.applyAction(2, { type: 'roll' });
-    const snap = JSON.parse(JSON.stringify(host.snapshot())) as ReturnType<BackgammonHost['snapshot']>;
-
-    const takeover = new BackgammonHost({ seating: [0, 1], rng: createRng(1) });
-    takeover.restore(snap);
-    expect(takeover.playerForSeat(2)).toBe('white');
-    expect(allowedOn(takeover, 2).moves).toEqual(allowedOn(host, 2).moves);
-  });
-
-  it('rejects a malformed snapshot', () => {
-    const host = newHost();
-    const snap = host.snapshot();
-    expect(() => host.restore({ ...snap, seating: [0] })).toThrow(/exactly two seats/);
-    expect(() => host.restore({ ...snap, players: { 0: 'white' } })).toThrow(/no color assigned/);
-    expect(() => host.restore({ ...snap, players: { 0: 'white', 1: 'white' } })).toThrow(/both colors/);
+    expect(successor.state).toEqual(host.state);
+    expect(successor.players[4]).toBe('white');
+    expect(successor.players[9]).toBe('black');
+    expect(currentSeat(successor)).toBe(4);
+    expect(allowedOn(successor, 4).moves).toEqual(allowedOn(host, 4).moves);
+    expect(refusalOf(successor, 9, { type: 'roll' })).toBe('notYourTurn');
   });
 });
 
 describe('relayed state parsing', () => {
   it('accepts a state the host produced', () => {
-    const host = new BackgammonHost({ seating: [0, 1], rng: () => 0.5 });
-    host.applyAction(0, { type: 'roll' });
+    const host = play(newHost(), 0, { type: 'roll' }, () => 0.5);
     // Round-trips the wire exactly: JSON is what a guest actually receives.
-    const onTheWire: unknown = JSON.parse(JSON.stringify(host.getState()));
-    expect(parseGameState(onTheWire)).toEqual(host.getState());
+    const onTheWire: unknown = JSON.parse(JSON.stringify(host.state));
+    expect(parseGameState(onTheWire)).toEqual(host.state);
   });
 
   it('rejects payloads a guest could not draw', () => {
@@ -166,59 +147,36 @@ describe('snapshots that should not be resumed from', () => {
     // Both seats the same colour is a seating no game can be played from.
     expect(parseHostSnapshot({ state: validState(), seating: [0, 1], players: { 0: 'white', 1: 'white' } })).toBeNull();
   });
-
-  it('leaves the host as it was when a restore is rejected', () => {
-    const host = newHost([0, 1]);
-    host.applyAction(0, { type: 'roll' });
-    const before = host.getState();
-
-    // `setSeating` used to clear the live maps before validating, so a failed
-    // restore left the host with no colours and every later action throwing.
-    expect(() => host.restore({ state: before, seating: [0, 1], players: {} })).toThrow(/no color assigned/);
-
-    expect(host.playerForSeat(0)).toBe('white');
-    expect(host.playerForSeat(1)).toBe('black');
-    expect(host.getState()).toEqual(before);
-    expect(() => host.applyAction(0, { type: 'move', from: 23, to: 22, die: 1 })).not.toThrow(/unknown seat/);
-  });
 });
 
 describe('taking a move back online', () => {
   it('undoes the last move for the seat on roll, and only for it', () => {
-    const host = newHost();
-    host.applyAction(0, { type: 'roll' });
-    const rolled = host.getState();
-    expect(() => host.applyAction(0, { type: 'undo' })).toThrow(/nothing to undo/);
+    const rolled = play(newHost(), 0, { type: 'roll' });
+    expect(refusalOf(rolled, 0, { type: 'undo' })).toBe('nothingToUndo');
 
-    const move = allowedOn(host, 0).moves[0];
-    host.applyAction(0, { type: 'move', from: move.from, to: move.to, die: move.die });
-    expect(() => host.applyAction(1, { type: 'undo' })).toThrow(/not your turn|nothing to undo/);
+    const [move] = allowedOn(rolled, 0).moves;
+    const moved = play(rolled, 0, { type: 'move', from: move.from, to: move.to, die: move.die });
+    expect(refusalOf(moved, 1, { type: 'undo' })).toBe('nothingToUndo');
 
-    host.applyAction(0, { type: 'undo' });
-    expect(host.getState()).toEqual(rolled);
+    expect(play(moved, 0, { type: 'undo' }).state).toEqual(rolled.state);
   });
 
   it('relays the log so a guest can offer undo, and survives a snapshot with it', () => {
-    const host = newHost();
-    host.applyAction(0, { type: 'roll' });
-    const move = allowedOn(host, 0).moves[0];
-    host.applyAction(0, { type: 'move', from: move.from, to: move.to, die: move.die });
+    const rolled = play(newHost(), 0, { type: 'roll' });
+    const [move] = allowedOn(rolled, 0).moves;
+    const host = play(rolled, 0, { type: 'move', from: move.from, to: move.to, die: move.die });
 
-    const wire = JSON.parse(JSON.stringify(host.getState())) as unknown;
+    const wire = JSON.parse(JSON.stringify(host.state)) as unknown;
     expect(parseGameState(wire)?.played?.moves).toHaveLength(1);
 
-    const successor = newHost();
-    successor.restore(parseHostSnapshot(JSON.parse(JSON.stringify(host.snapshot())))!);
-    successor.applyAction(0, { type: 'undo' });
-    expect(successor.getState().played?.moves).toEqual([]);
+    expect(play(overTheWire(host), 0, { type: 'undo' }).state.played?.moves).toEqual([]);
   });
 });
 
 describe('frames from an older build', () => {
   it('accepts a state serialized before `played` existed, and offers no undo from it', () => {
-    const host = newHost();
-    host.applyAction(0, { type: 'roll' });
-    const legacy = JSON.parse(JSON.stringify(host.getState())) as Record<string, unknown>;
+    const host = play(newHost(), 0, { type: 'roll' });
+    const legacy = JSON.parse(JSON.stringify(host.state)) as Record<string, unknown>;
     delete legacy.played;
 
     const parsed = parseGameState(legacy);

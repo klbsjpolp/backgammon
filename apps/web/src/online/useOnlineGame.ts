@@ -1,26 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PROTOCOL_VERSION, type RoomSession, type RoomSummary, type ServerMessage } from '@klbsjpolp/realtime-core';
-import {
-  BackgammonHost,
-  RefusedAction,
-  backgammonActionSchema,
-  backgammonGameConfigSchema,
-  parseGameState,
-  parseHostSnapshot,
-} from '@backgammon/runtime';
-import { allowedFor, type Action, type GameState, type Player } from '@backgammon/core';
-import { NOTHING_ALLOWED, type Seat } from '@/seat';
+import type { ClientMessage, RoomSession, RoomSummary, ServerMessage } from '@klbsjpolp/realtime-core';
+import type { Action } from '@backgammon/core';
+import type { Seat } from '@/seat';
 import { useGameStats } from '@/useGameStats';
 import { createOnlineRoom, joinOnlineRoom } from './api';
+import {
+  isHosting,
+  openRoom,
+  seatView,
+  stepRoom,
+  type Room,
+  type RoomInput,
+  type RoomNote,
+  type RoomStatus,
+} from './room';
 
 const PING_INTERVAL_MS = 25_000;
 
-export type OnlineStatus = 'idle' | 'connecting' | 'lobby' | 'playing' | 'gameOver' | 'disconnected' | 'error';
+export type OnlineStatus = 'idle' | RoomStatus;
 
 /**
  * An online room from this device: the lobby, and — once the game has started
  * and this seat has a colour and a board — the seat itself. Whether this device
- * hosts is this hook's own business; the seat plays the same either way.
+ * hosts is the room's own business; the seat plays the same either way.
  */
 export interface OnlineGame {
   status: OnlineStatus;
@@ -40,306 +42,170 @@ export interface OnlineGame {
 }
 
 /**
- * An action the host would not play, from its own seat or a guest's.
- *
- * Kept off the screen. A control is only lit when the referee allows its action
- * on the board this seat last saw, so a refusal means the board moved on in
- * between — a race the next broadcast repairs — or a bug; either way there is
- * nothing the player could do about it. The host's banner used to show the
- * refusal's message, which is English, for the race no player can win.
- *
- * Still written down, with the rule that was broken: a refusal that keeps
- * happening is a host and a guest disagreeing about the rules, and that is the
- * kind of failure nobody notices from the board alone.
+ * Where a room's notes go: the console, never the screen — each is something
+ * the player could do nothing about. They are written down at all because the
+ * ones that keep happening are two releases disagreeing about the wire or the
+ * rules, which is the kind of failure nobody notices from the board alone.
  */
-const reportRefusal = (whose: string, action: Action, e: unknown) => {
-  if (e instanceof RefusedAction) console.warn(`The referee refused ${whose} ${action.type}: ${e.refusal}`, action);
-  else console.error(`The host could not play ${whose} ${action.type}`, e);
+const writeNote = (note: RoomNote) => {
+  switch (note.kind) {
+    case 'droppedAction':
+      return console.warn('Dropped a relayed action that could not be parsed', note.payload);
+    case 'droppedView':
+      return console.warn('Dropped a relayed view that could not be parsed', note.payload);
+    case 'refused':
+      return console.warn(`The host refused seat ${note.seat}'s ${note.action.type}: ${note.refusal}`, note.action);
+    case 'relayRejected':
+      return console.warn('The relay refused an action', note.code, note.reason);
+  }
 };
 
+/** Before there is a room: nothing yet, the request for one, or why it failed. */
+interface Entry {
+  status: 'idle' | 'connecting' | 'error';
+  error: string | null;
+}
+
+const IDLE: Entry = { status: 'idle', error: null };
+
+/**
+ * The socket around a {@link Room}: it turns what the socket does into the
+ * room's inputs, and sends the frames each step returns. Everything the room
+ * decides — what a frame means, what goes out because of it — is `room.ts`'s.
+ *
+ * The room lives in a ref and is stepped once per input, outside React's
+ * updaters, because a step sends frames: an updater may run twice, and a host
+ * would broadcast every move twice. The state beside it is only so the page
+ * renders what the ref holds.
+ */
 export const useOnlineGame = (): OnlineGame => {
-  const [status, setStatusState] = useState<OnlineStatus>('idle');
-  const [error, setError] = useState<string | null>(null);
-  const [session, setSession] = useState<RoomSession | null>(null);
-  const [room, setRoom] = useState<RoomSummary | null>(null);
-  const [myPlayer, setMyPlayer] = useState<Player | null>(null);
-  const [gameState, setGameState] = useState<GameState | null>(null);
+  const [entry, setEntry] = useState<Entry>(IDLE);
+  const [room, setRoom] = useState<Room | null>(null);
 
+  const roomRef = useRef<Room | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
-  const hostRef = useRef<BackgammonHost | null>(null);
-  const sessionRef = useRef<RoomSession | null>(null);
-  const isHostRef = useRef(false);
-  const seatingRef = useRef<number[]>([]);
-  const statusRef = useRef<OnlineStatus>('idle');
   const pingRef = useRef<number | null>(null);
-  const intentionalCloseRef = useRef(false);
 
-  const setStatus = useCallback((next: OnlineStatus) => {
-    statusRef.current = next;
-    setStatusState(next);
-  }, []);
-
-  const sendRaw = useCallback((message: unknown) => {
+  const send = useCallback((frame: ClientMessage) => {
     const ws = wsRef.current;
-    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(frame));
   }, []);
 
-  const sendRelay = useCallback(
-    (kind: 'move' | 'event' | 'view', payload: unknown) => sendRaw({ type: 'relay', kind, payload }),
-    [sendRaw],
-  );
-
-  // Host: push the authoritative state to guests and keep the server's turn
-  // pointer in sync so the next mover is allowed to relay.
-  const broadcastState = useCallback(() => {
-    const host = hostRef.current;
-    if (!host) return;
-    const state = host.getState();
-    sendRelay('view', state);
-    sendRaw({ type: 'setTurn', currentSeatIndex: host.currentSeatIndex() });
-    sendRaw({ type: 'snapshot', payload: host.snapshot() });
-    if (state.phase === 'gameOver' && state.result) {
-      const winnerSeat = state.result.winner === 'white' ? seatingRef.current[0] : seatingRef.current[1];
-      sendRaw({ type: 'endGame', winnerSeatIndex: winnerSeat ?? null });
-      setStatus('gameOver');
-    }
-    setGameState(state);
-  }, [sendRaw, sendRelay, setStatus]);
-
-  const sendAction = useCallback(
-    (action: Action) => {
-      if (isHostRef.current && hostRef.current && sessionRef.current) {
-        try {
-          hostRef.current.applyAction(sessionRef.current.seatIndex, action);
-        } catch (e) {
-          reportRefusal('our own', action, e);
-          return;
-        }
-        broadcastState();
-      } else {
-        sendRelay('move', action);
-      }
+  const apply = useCallback(
+    (input: RoomInput) => {
+      const current = roomRef.current;
+      if (!current) return;
+      const { room: next, frames, notes } = stepRoom(current, input);
+      roomRef.current = next;
+      setRoom(next);
+      frames.forEach(send);
+      notes.forEach(writeNote);
     },
-    [broadcastState, sendRelay],
+    [send],
   );
 
-  const handleMessage = useCallback(
-    (msg: ServerMessage) => {
-      switch (msg.type) {
-        case 'presence': {
-          setRoom(msg.room);
-          if (statusRef.current === 'connecting') setStatus('lobby');
-          return;
-        }
-        case 'gameStarted': {
-          const seating = msg.activeSeatIndices;
-          seatingRef.current = seating;
-          const mySeat = sessionRef.current?.seatIndex ?? seating[0];
-          setMyPlayer(seating.indexOf(mySeat) === 0 ? 'white' : 'black');
-          if (isHostRef.current) {
-            const parsed = backgammonGameConfigSchema.safeParse(msg.gameConfig);
-            hostRef.current = new BackgammonHost({
-              seating,
-              startingSeatIndex: msg.currentSeatIndex,
-              config: parsed.success ? parsed.data : undefined,
-            });
-            setStatus('playing');
-            broadcastState();
-          } else {
-            setStatus('playing');
-          }
-          return;
-        }
-        case 'relayed': {
-          if (msg.kind === 'move' && isHostRef.current && hostRef.current) {
-            const parsed = backgammonActionSchema.safeParse(msg.payload);
-            if (!parsed.success) {
-              // A guest a release ahead of this host, sending an action this one
-              // has never heard of: the same silent incompatibility as a view
-              // that does not parse, from the other end of the wire.
-              console.warn('Dropped a relayed action that could not be parsed', msg.payload);
-              return;
-            }
-            try {
-              hostRef.current.applyAction(msg.fromSeat, parsed.data);
-              broadcastState();
-            } catch (e) {
-              reportRefusal(`seat ${msg.fromSeat}'s`, parsed.data, e);
-            }
-          } else if (msg.kind === 'view' && !isHostRef.current) {
-            // Everything off the wire is untrusted, the host's own frames
-            // included: an unparseable one used to reach the board as a
-            // `GameState` and blank the page. Dropping it leaves the last good
-            // board on screen, and the next broadcast repairs it.
-            const state = parseGameState(msg.payload);
-            if (!state) {
-              // Unless it does not: a host whose frames systematically fail to
-              // parse — an incompatibility rather than a corrupt packet — sends
-              // nothing but bad frames, and the board simply stops moving. That
-              // silence is the worst version of this failure, so it leaves a
-              // trace even though the recovery is to wait.
-              console.warn('Dropped a relayed view that could not be parsed', msg.payload);
-              return;
-            }
-            setGameState(state);
-            setStatus(state.phase === 'gameOver' ? 'gameOver' : 'playing');
-          }
-          return;
-        }
-        case 'snapshotRestore': {
-          // Taking over as host after a disconnect: the snapshot decides what
-          // the game *is* from here on, so a bad one is worth refusing outright
-          // rather than resuming from a board nobody can play.
-          if (isHostRef.current && hostRef.current && msg.payload) {
-            const snapshot = parseHostSnapshot(msg.payload);
-            if (!snapshot) {
-              setError("L'état de la partie n'a pas pu être restauré.");
-              return;
-            }
-            try {
-              hostRef.current.restore(snapshot);
-            } catch (e) {
-              // The schema above already rejects every snapshot the host itself
-              // would refuse, so nothing is expected to land here. It is guarded
-              // anyway because the alternative is invisible: an uncaught throw
-              // unwinds into `ws.onmessage`'s catch and is read as a malformed
-              // frame, leaving a game that has silently stopped advancing. If
-              // the two ever drift apart, this is what says so.
-              setError(e instanceof Error ? e.message : "L'état de la partie n'a pas pu être restauré.");
-              return;
-            }
-            broadcastState();
-          }
-          return;
-        }
-        case 'roomClosed': {
-          setError('Le salon a été fermé.');
-          setStatus('error');
-          return;
-        }
-        case 'actionRejected': {
-          // The relay's own refusal — its turn pointer, or a seat it does not
-          // recognise — in the relay's own words, which are not this app's and
-          // not French. Like the referee's, it is a sign of a bug or a race the
-          // next broadcast repairs, not something the player can act on.
-          console.warn('The relay refused an action', msg.code, msg.reason);
-          return;
-        }
-        case 'turn':
-          // The relayed view is the source of truth for guests; nothing to do.
-          return;
-      }
-    },
-    [broadcastState, setStatus],
-  );
+  /**
+   * Let go of the room and its socket. A socket that is let go of is forgotten
+   * before it is closed, so its own `onclose` finds it is no longer the room's
+   * and reports nothing — leaving is not losing the connection.
+   */
+  const drop = useCallback(() => {
+    if (pingRef.current !== null) window.clearInterval(pingRef.current);
+    pingRef.current = null;
+    const ws = wsRef.current;
+    wsRef.current = null;
+    roomRef.current = null;
+    ws?.close();
+  }, []);
 
   const connect = useCallback(
-    (s: RoomSession) => {
-      intentionalCloseRef.current = false;
-      const ws = new WebSocket(s.wsUrl);
+    (session: RoomSession) => {
+      drop();
+      const ws = new WebSocket(session.wsUrl);
       wsRef.current = ws;
+      roomRef.current = openRoom(session);
+      setRoom(roomRef.current);
+      const ours = () => wsRef.current === ws;
 
       ws.onopen = () => {
-        sendRaw({
-          type: 'auth',
-          protocolVersion: PROTOCOL_VERSION,
-          roomCode: s.roomCode,
-          seatIndex: s.seatIndex,
-          seatToken: s.seatToken,
-        });
-        pingRef.current = window.setInterval(() => sendRaw({ type: 'ping' }), PING_INTERVAL_MS);
+        if (!ours()) return;
+        apply({ type: 'opened' });
+        pingRef.current = window.setInterval(() => send({ type: 'ping' }), PING_INTERVAL_MS);
       };
       ws.onmessage = (event) => {
+        if (!ours()) return;
+        let message: ServerMessage;
         try {
-          handleMessage(JSON.parse(event.data as string) as ServerMessage);
+          message = JSON.parse(event.data as string) as ServerMessage;
         } catch {
-          // Ignore malformed frames.
+          // Only the parse is caught. The room never throws on what arrives —
+          // it parses and notes — so a throw from a step is a bug of ours, and
+          // this used to swallow those along with the garbage.
+          console.warn('Dropped a frame that is not JSON', event.data);
+          return;
         }
+        apply({ type: 'server', message });
       };
       ws.onclose = () => {
+        if (!ours()) return;
         if (pingRef.current !== null) window.clearInterval(pingRef.current);
         pingRef.current = null;
-        if (!intentionalCloseRef.current) {
-          setError('Connexion perdue.');
-          setStatus('disconnected');
-        }
+        apply({ type: 'closed' });
       };
-      ws.onerror = () => setError('Erreur de connexion.');
+      ws.onerror = () => {
+        if (ours()) apply({ type: 'socketError' });
+      };
     },
-    [handleMessage, sendRaw, setStatus],
+    [apply, drop, send],
   );
 
   const enterRoom = useCallback(
     async (factory: () => Promise<RoomSession>) => {
-      setError(null);
-      setStatus('connecting');
+      setEntry({ status: 'connecting', error: null });
       try {
-        const s = await factory();
-        sessionRef.current = s;
-        isHostRef.current = s.seatIndex === s.hostSeatIndex;
-        setSession(s);
-        connect(s);
+        connect(await factory());
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'Le serveur est injoignable.');
-        setStatus('error');
+        setEntry({ status: 'error', error: e instanceof Error ? e.message : 'Le serveur est injoignable.' });
       }
     },
-    [connect, setStatus],
+    [connect],
   );
 
   const hostRoom = useCallback(() => enterRoom(() => createOnlineRoom({ useDoublingCube: true })), [enterRoom]);
   const joinRoom = useCallback((code: string) => enterRoom(() => joinOnlineRoom(code)), [enterRoom]);
 
-  const setReady = useCallback((playerName?: string) => sendRaw({ type: 'setReady', playerName }), [sendRaw]);
-  const start = useCallback(() => sendRaw({ type: 'startGame', clientVersion: PROTOCOL_VERSION }), [sendRaw]);
+  const setReady = useCallback((playerName?: string) => apply({ type: 'ready', playerName }), [apply]);
+  const start = useCallback(() => apply({ type: 'start' }), [apply]);
+  const submit = useCallback((action: Action) => apply({ type: 'act', action }), [apply]);
   const leave = useCallback(() => {
-    intentionalCloseRef.current = true;
-    sendRaw({ type: 'leaveLobby' });
-    wsRef.current?.close();
-    hostRef.current = null;
-    setSession(null);
-    sessionRef.current = null;
+    apply({ type: 'leave' });
+    drop();
     setRoom(null);
-    setGameState(null);
-    setMyPlayer(null);
-    setStatus('idle');
-  }, [sendRaw, setStatus]);
+    setEntry(IDLE);
+  }, [apply, drop]);
 
   // Only the host reports: it is the one that ran the game, and a report per
   // seat would count every online game twice.
-  const isHost = session !== null && session.seatIndex === session.hostSeatIndex;
-  useGameStats(isHost ? gameState : null, { mode: 'online', aiPlayer: null });
+  useGameStats(room && isHosting(room) ? room.state : null, { mode: 'online', aiPlayer: null });
 
-  // What the referee would let our seat do, from the last board the host sent
-  // — the same ruling the host makes when the action arrives, so a control is
-  // lit exactly when the host would accept it.
-  //
-  // All of it waits for the connection, at once. An action sent while the
-  // socket is down goes nowhere, and the cube and undo used to stay lit through
-  // a drop because the check had been taught to the roll and the moves one at a
-  // time, and never to them.
-  const connected = status === 'playing';
-  const allowed = useMemo(
-    () => (connected && gameState && myPlayer ? allowedFor(gameState, myPlayer) : NOTHING_ALLOWED),
-    [connected, gameState, myPlayer],
-  );
+  const seat = useMemo<Seat | null>(() => {
+    const view = room && seatView(room);
+    return view ? { ...view, submit } : null;
+  }, [room, submit]);
 
-  // A guest never applies anything itself — it relays the action and waits for
-  // the host's board to come back.
-  const seat = useMemo<Seat | null>(
-    () => (gameState && myPlayer ? { state: gameState, you: myPlayer, allowed, submit: sendAction } : null),
-    [gameState, myPlayer, allowed, sendAction],
-  );
+  useEffect(() => drop, [drop]);
 
-  // Tidy up the socket on unmount.
-  useEffect(
-    () => () => {
-      intentionalCloseRef.current = true;
-      if (pingRef.current !== null) window.clearInterval(pingRef.current);
-      wsRef.current?.close();
-    },
-    [],
-  );
-
-  return { status, error, session, room, seat, hostRoom, joinRoom, setReady, start, leave };
+  if (!room) return { ...entry, session: null, room: null, seat: null, hostRoom, joinRoom, setReady, start, leave };
+  return {
+    status: room.status,
+    error: room.error,
+    session: room.session,
+    room: room.summary,
+    seat,
+    hostRoom,
+    joinRoom,
+    setReady,
+    start,
+    leave,
+  };
 };

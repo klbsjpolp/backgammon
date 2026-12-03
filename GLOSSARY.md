@@ -15,6 +15,11 @@ _Avoid_: side, user, colour (when the participant is meant)
 The computer player in a local game.
 _Avoid_: bot, CPU, engine
 
+**Room**:
+An online game's meeting place on the relay: its code, its seats, and the game played in it. One device's room is
+that room as it takes part in it, from the lobby to the result.
+_Avoid_: lobby (only the waiting before a game), session, match
+
 **Seat**:
 Where a player plays from: the human's place at a local game, or a numbered place in an online room, each seat in
 play being given a player. A seat sees the game as its player does, knows what that player may do, and acts for them.
