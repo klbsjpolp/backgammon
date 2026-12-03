@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [1.12.1](https://github.com/klbsjpolp/backgammon/compare/v1.12.0...v1.12.1) (2026-12-03)
+
+### Bug Fixes
+
+* **web:** take back the click swallow when the board goes away ([#142](https://github.com/klbsjpolp/backgammon/issues/142)) ([efd5f9e](https://github.com/klbsjpolp/backgammon/commit/efd5f9efcbac1cbce0b2b5cc129129c861fdcae4))
+
 ## [1.12.0](https://github.com/klbsjpolp/backgammon/compare/v1.11.16...v1.12.0) (2026-12-03)
 
 ### Features
