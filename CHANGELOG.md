@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [1.12.0](https://github.com/klbsjpolp/backgammon/compare/v1.11.16...v1.12.0) (2026-12-03)
+
+### Features
+
+* **web:** add a carnival theme whose sides are named after its checkers ([fc1d8da](https://github.com/klbsjpolp/backgammon/commit/fc1d8da100b675080553fc2e5c1377109e6a201e))
+
 ## [1.11.16](https://github.com/klbsjpolp/backgammon/compare/v1.11.15...v1.11.16) (2026-12-02)
 
 ## [1.11.15](https://github.com/klbsjpolp/backgammon/compare/v1.11.14...v1.11.15) (2026-12-01)
