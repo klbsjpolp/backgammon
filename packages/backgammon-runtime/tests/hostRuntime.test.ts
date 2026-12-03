@@ -85,6 +85,17 @@ describe('the host', () => {
     expect(currentSeat(host)).toBe(1);
   });
 
+  it('falls back on the config, then white, when the server names no seat in the game', () => {
+    expect(startHost({ seating: [0, 1], config: { startingPlayer: 'black' } }).state.turn).toBe('black');
+    expect(startHost({ seating: [0, 1] }).state.turn).toBe('white');
+    expect(startHost({ seating: [0, 1], startingSeatIndex: 7 }).state.turn).toBe('white');
+  });
+
+  it('cannot name the seat of a colour nobody plays', () => {
+    const host = { ...newHost(), players: { 0: 'white' as const } };
+    expect(() => seatOf(host, 'black')).toThrow(/no seat plays black/);
+  });
+
   it('hands the turn to the other seat after a full turn (online exchange)', () => {
     let host = play(startHost({ seating: [0, 1], startingSeatIndex: 0 }), 0, { type: 'roll' }, createRng(3));
     let guard = 0;

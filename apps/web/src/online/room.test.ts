@@ -309,6 +309,49 @@ describe('a room', () => {
     });
   });
 
+  it('lets frames that are not its to act on go by', () => {
+    const moving = applyRoll(createInitialState('white'), [3, 1]);
+    const host = seated(0);
+    const guest = run(seated(1), view(createInitialState('white'))).room;
+    const passing: [Room, RoomInput][] = [
+      // A host is never sent a view, nor a guest an action: the relay echoing
+      // one back is not an instruction.
+      [host, view(moving)],
+      [guest, relayedMove(0, { type: 'roll' })],
+      [host, server({ type: 'relayed', fromSeat: 1, kind: 'event', payload: null })],
+      // The relay's own turn pointer follows the host's board, never leads it.
+      [host, server({ type: 'turn', currentSeatIndex: 1 })],
+      [guest, server({ type: 'turn', currentSeatIndex: 1 })],
+      // What the relay sends a host that reconnects before it ever stored a snapshot.
+      [host, server({ type: 'snapshotRestore', payload: null })],
+    ];
+
+    for (const [room, input] of passing) expect(stepRoom(room, input)).toEqual({ room, frames: [], notes: [] });
+  });
+
+  it('follows the seats through a game without leaving it', () => {
+    const summary = { ...roomSummary(), connectedSeats: [0] };
+    const { room } = run(seated(0), server({ type: 'presence', room: summary }));
+    expect(room.status).toBe('playing');
+    expect(room.summary).toBe(summary);
+  });
+
+  it('gives no colour to a seat the server left out of the game', () => {
+    const { room, frames } = run(openRoom(session(2)), gameStarted(0));
+    expect(room.you).toBeNull();
+    expect(seatView(run(room, view(createInitialState('white'))).room)).toBeNull();
+    expect(frames).toEqual([]);
+  });
+
+  it('starts a game whose config it cannot read, on the defaults', () => {
+    const { room } = run(
+      openRoom(session(0)),
+      server({ type: 'gameStarted', activeSeatIndices: [0, 1], currentSeatIndex: 0, gameConfig: 'cube please' }),
+    );
+    expect(room.status).toBe('playing');
+    expect(room.state?.cube).toEqual({ value: 1, owner: null });
+  });
+
   it('keeps the board through a dropped connection, with nothing allowed on it', () => {
     const before = seated(0);
     // White on roll with the cube in the middle: a roll and a double are both on.
