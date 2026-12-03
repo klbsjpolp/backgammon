@@ -203,7 +203,7 @@ now checked at the edge rather than assumed correct further in.
 
 - **Relayed state is parsed, in both directions.** The host already refused to
   apply any action a guest sent that was not legal (`backgammonActionSchema` and
-  `BackgammonHost`); the other direction had nothing. A guest rendered whatever
+  the referee); the other direction had nothing. A guest rendered whatever
   arrived as `msg.payload as GameState`, so a truncated or malformed frame
   reached the board as `undefined` and took the page down with it.
   `gameStateSchema` and `hostSnapshotSchema` in `@backgammon/runtime` close
@@ -229,10 +229,11 @@ now checked at the edge rather than assumed correct further in.
 
   A snapshot answers a harder question than a view — not "can this be drawn" but
   "can the game be resumed from this" — so `hostSnapshotSchema` checks across
-  fields that the seating and the colours line up. `BackgammonHost.setSeating`
-  builds its maps and only then commits them, so a host that refuses a snapshot
-  is still the host it was; it used to clear the live maps before validating and
-  leave itself with no colours at all.
+  fields that the seating and the colours line up. That check is the whole of
+  restoring: the host is a value (`Host`), so a snapshot that parses _is_ the
+  host, and one that does not leaves the host it replaced untouched. It used to
+  be an object that restored itself, which once cleared its live maps before
+  validating and left itself with no colours at all.
 
 - **An `ErrorBoundary` wraps the app.** React unmounts the whole tree when a
   render throws, so anything that got past the two checks above still showed as
@@ -1485,7 +1486,7 @@ there is nothing to lose there and a little edge definition to gain.
 
   A **seat** (`seat.ts`) is now the whole difference: the state, the player, what
   the referee allows them, and `submit(action)`. `useLocalGame` hands the action
-  to the referee in a state updater; `useOnlineGame` has the host rule on it or
+  to the referee in a state updater; online, the room has the host rule on it or
   relays it there, and has no seat until there is both a board and a colour.
   `useSeat` builds every control from a seat — the selection, auto-roll, the
   callbacks, each checked against `allowed` once — and `Board` and
@@ -1546,14 +1547,47 @@ there is nothing to lose there and a little edge definition to gain.
 
 ## Online multiplayer — IMPLEMENTED
 
-- `apps/web/src/online/useOnlineGame.ts` is the host-authoritative online hook:
+- `apps/web/src/online/room.ts` is the protocol and `useOnlineGame.ts` the socket around it:
   - HTTP create/join room (`api.ts`), WebSocket auth, lobby presence, `startGame`.
-  - On `gameStarted` the host seat builds a `BackgammonHost` (seating + the server's
+  - On `gameStarted` the host seat starts a `Host` (seating + the server's
     `currentSeatIndex` as the first turn) and broadcasts the full state via `relay:view`;
     guests render relayed views and send action intents via `relay:move`.
   - Dice are rolled by the host only. The host keeps the server's turn pointer in sync
     via `setTurn`, stores a `snapshot` for reconnect, and sends `endGame` on a win.
   - Backgammon is perfect-information, so the broadcast view is the full `GameState`.
+- **One device's room is a value, stepped by a pure function.** `stepRoom(room, input)`
+  takes the room and one thing that happened to it — a server message as realtime-core
+  types it, the socket opening or closing, a lobby command, an action — and returns the
+  room it leaves, the frames to send for it, and notes for the console. The hook turns
+  socket events into inputs and sends what comes back; it decides nothing. Before this,
+  the protocol lived in the hook's socket handler across eight refs and six pieces of
+  state, so a test of what the host does with a guest's double had to stand up a fake
+  WebSocket, render a hook, and read the answer back out of `console.warn` spies. A test
+  of the room is now a list of inputs and an `expect` on the frames.
+
+  It is not a `useReducer`, which is the shape it looks like. A step's result includes
+  frames, and StrictMode runs reducers and updaters twice: the host would have broadcast
+  every move twice, and a reducer that sends is no longer a reducer anyway. The hook keeps
+  the room in a ref, steps it once per input outside React, and puts the result in state
+  only so the page renders it — a test renders the hook under StrictMode and counts the
+  frames. What the room cannot do is touch the socket, so the two things that need one stay
+  in the hook: the ping, and leaving, which forgets the socket before closing it so its own
+  `onclose` is not reported as a lost connection.
+
+  The host followed it down into the runtime. `BackgammonHost` was a class whose methods
+  mutated it, and a room that is a value cannot hold one without cloning it on every step;
+  it is now a `Host` record and `startHost` / `playOnSeat`, which return the next one. That
+  made `HostSnapshot` the host itself, and restoring one nothing more than parsing it. The
+  colour rule — first seat in the server's seating plays white — was written twice, once
+  in the host and once in the hook to find a guest's own colour; `seatPlayers` is now the
+  one statement of it.
+
+  The socket's `onmessage` used to wrap the whole handler in a `catch` that ignored
+  "malformed frames", which also caught every bug in the handler and every throw from the
+  host. Only `JSON.parse` is caught now, and warned about. The room never throws on what
+  arrives — it parses and notes — so anything else that throws is a bug, and is left to
+  reach the error reporting.
+
 - The web app depends on `@klbsjpolp/realtime-core ^0.1.0`, now resolved from the registry;
   the `file:` override that stood in for it while it was unpublished is gone.
 - **Online play has no default relay, and that is the deploy's job to supply.** `getApiBaseUrl`
@@ -1851,8 +1885,8 @@ replaces stated as an invariant.
 A refusal is a value, not a throw, because the callers want different things from it. The local game drops it: its
 controls only light up when the record allows them, and the only other source is an AI timer that fired on a board
 that has since moved on — which the referee now refuses on its own, where the hook used to carry a guard for it. The
-host throws it on as a `RefusedAction` with the message it has always had, because guests and tests read those words,
-and the online hook writes it to the console with the rule that was broken. Not to the screen: a refusal there means
+host hands it on as a value too (`playOnSeat`, which adds the one refusal that is the host's own — a seat not in the
+game), and the room notes it, which the online hook writes to the console with the rule that was broken. Not to the screen: a refusal there means
 the board moved on between the click and the host, which the next broadcast repairs, and the banner that used to
 show it showed English, about a race no player can win. The relay's own rejections are treated the same way.
 
@@ -1860,8 +1894,8 @@ The referee lives in core, not in the runtime, even though the runtime is where 
 local game needs it as much as the host does, and the runtime is the online binding; putting the rules about who may
 act there would have kept the local game on a copy of its own. The runtime keeps what is its own — which seat is which
 colour — and its zod schema stays the guest's edge, checked at compile time against core's `Action` in both
-directions. The local game calls the referee directly rather than through a `BackgammonHost` with two seats: the host
-is a mutable object, and under StrictMode an updater that mutates one applies the action twice.
+directions. The local game calls the referee directly rather than through a host with two seats: a host's business is
+which seat plays which colour, and a game on one device has no seats to tell apart.
 
 What it costs is a little indirection for core's own callers and a lint rule for everyone else. Outside core, web and
 runtime may not import the functions that change a game, nor the predicates that say what may be done; tests are
@@ -1889,8 +1923,10 @@ referee existed.
 - A history of finished games on the device, the dialog skip-bo shows them in. The stats are only sent so far.
 - Online polish: reconnection/resume parity with skip-bo, richer lobby (names,
   kicking). A dropped socket still ends the
-  game for that seat: `useOnlineGame` reports `disconnected` and stops there,
-  though the seat token it would need to resume is sitting in `sessionRef`.
+  game for that seat: the room goes `disconnected` and stops there, though the
+  seat token it would need to resume is sitting in its `session`. The room
+  already resumes a host from the relay's `snapshotRestore`, but the relay sends
+  that only to a host that reconnects, which nothing does yet.
 - The `dist/` output of `@backgammon/core` and `@backgammon/runtime` is built by
   `pnpm build` and consumed by nothing: both packages point `exports` at their
   TypeScript sources, which is what lets the web app's dev server and HMR reach

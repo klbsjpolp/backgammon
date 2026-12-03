@@ -7,7 +7,7 @@ import { CHECKERS_PER_SIDE, POINT_COUNT } from '@backgammon/core';
  * The shape of a relayed {@link GameState}.
  *
  * The host already refuses to *apply* anything a guest sends that is not a legal
- * action — that is what `backgammonActionSchema` and `BackgammonHost` are for.
+ * action — that is what `backgammonActionSchema` and the referee are for.
  * This is the other direction, and it was the missing half: a guest rendered
  * whatever arrived on the wire as a `GameState` with no check at all, so one
  * malformed or truncated frame reached the board as `undefined` and took the

@@ -47,8 +47,9 @@ cross-field `.refine`s — every seat has a colour, and the two seats hold diffe
 a usable seating: `{}` satisfies the shape and leaves the host with no colours at all. If you add anything to
 `HostSnapshot`, ask what makes it _unresumable_ and refine on that.
 
-`BackgammonHost.setSeating` builds its maps and only then commits them, so a host that refuses a snapshot is still
-the host it was. Preserve that ordering.
+The schema is the whole of restoring: a host is a value (`Host` in `hostRuntime.ts`), so the room takes whatever
+`parseHostSnapshot` returns as the host and keeps the one it had on `null`. Anything a snapshot could carry that the
+host cannot play from has to be refused here, because there is no later step to refuse it.
 
 ## Actions are the other direction
 

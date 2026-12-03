@@ -35,7 +35,8 @@ apps/web                      @backgammon/web      React 19 + Vite 8 + Tailwind 
 ```
 
 Dependencies flow one way: `core` ← `runtime` ← `web`. The web app is the only place that knows about the network
-(`@klbsjpolp/realtime-core` in `apps/web/src/online/`); the runtime stays transport-agnostic on purpose.
+(`@klbsjpolp/realtime-core` in `apps/web/src/online/`); the runtime stays transport-agnostic on purpose. There,
+`room.ts` decides every frame as a pure step and `useOnlineGame` only carries them to and from the socket.
 
 ## Commands
 
