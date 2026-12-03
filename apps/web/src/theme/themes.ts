@@ -1,8 +1,10 @@
+import { WHITE_AND_BLACK, type SideNames } from '@/lib/french';
+
 /**
  * The catalogue the switcher renders and the storage plumbing behind it. The
  * colours themselves live in `themes.css`, keyed by the same ids.
  */
-export type ThemeId = 'classic' | 'midnight' | 'casino' | 'slate' | 'parchment' | 'blossom' | 'ink';
+export type ThemeId = 'classic' | 'midnight' | 'casino' | 'slate' | 'parchment' | 'blossom' | 'ink' | 'carnival';
 
 export interface ThemeDefinition {
   id: ThemeId;
@@ -21,6 +23,8 @@ export interface ThemeDefinition {
    * to be a literal because the `<meta>` tag cannot read a CSS variable.
    */
   themeColor: string;
+  /** What the turn line, the trays and the screen reader call each side. */
+  sides: SideNames;
 }
 
 export const THEMES: readonly ThemeDefinition[] = [
@@ -30,6 +34,7 @@ export const THEMES: readonly ThemeDefinition[] = [
     blurb: 'Feutre vert et laiton, le style tournoi',
     themeColor: '#03130d',
     scheme: 'dark',
+    sides: WHITE_AND_BLACK,
   },
   {
     id: 'midnight',
@@ -37,6 +42,7 @@ export const THEMES: readonly ThemeDefinition[] = [
     blurb: 'Indigo froid, pour jouer lumières éteintes',
     themeColor: '#080b16',
     scheme: 'dark',
+    sides: WHITE_AND_BLACK,
   },
   {
     id: 'casino',
@@ -44,6 +50,7 @@ export const THEMES: readonly ThemeDefinition[] = [
     blurb: 'Feutre bordeaux et laque noire, la salle de jeu',
     themeColor: '#140507',
     scheme: 'dark',
+    sides: WHITE_AND_BLACK,
   },
   {
     id: 'slate',
@@ -51,6 +58,7 @@ export const THEMES: readonly ThemeDefinition[] = [
     blurb: 'Graphite neutre, sans ornement',
     themeColor: '#0e0f11',
     scheme: 'dark',
+    sides: WHITE_AND_BLACK,
   },
   {
     id: 'parchment',
@@ -58,6 +66,7 @@ export const THEMES: readonly ThemeDefinition[] = [
     blurb: 'Papier crème et plateau de bois',
     themeColor: '#f5ecd9',
     scheme: 'light',
+    sides: WHITE_AND_BLACK,
   },
   {
     id: 'blossom',
@@ -65,6 +74,7 @@ export const THEMES: readonly ThemeDefinition[] = [
     blurb: 'Rose pâle et bois de cerisier',
     themeColor: '#fbf1f2',
     scheme: 'light',
+    sides: WHITE_AND_BLACK,
   },
   {
     id: 'ink',
@@ -72,6 +82,23 @@ export const THEMES: readonly ThemeDefinition[] = [
     blurb: 'Encre et papier, le contraste maximal',
     themeColor: '#f7f7f2',
     scheme: 'light',
+    sides: WHITE_AND_BLACK,
+  },
+  {
+    id: 'carnival',
+    label: 'Carnaval',
+    blurb: 'Feutre soleil, pointes corail et turquoise, pions rose et bleu',
+    themeColor: '#fff6e3',
+    scheme: 'light',
+    /*
+     * Not "fuchsia" and "bleu nuit", which are what the checkers are: both are
+     * invariable, so the turn line would read "les fuchsia jouent", and a
+     * two-word name does not fit the status line on a phone.
+     */
+    sides: {
+      white: { one: 'rose', many: 'roses' },
+      black: { one: 'bleu', many: 'bleus' },
+    },
   },
 ];
 
@@ -110,6 +137,8 @@ export const storeTheme = (id: ThemeId): void => {
     // See readStoredTheme: not being able to remember is not worth failing over.
   }
 };
+
+export const sidesOf = (id: ThemeId): SideNames => THEMES.find((theme) => theme.id === id)?.sides ?? WHITE_AND_BLACK;
 
 /** Points the whole document at one palette. */
 export const applyTheme = (id: ThemeId): void => {

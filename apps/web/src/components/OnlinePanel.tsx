@@ -7,8 +7,8 @@ import { TurnControls } from '@/components/TurnControls';
 import { TurnAnnouncer, TurnStatus } from '@/components/TurnStatus';
 import { useHeaderSlot } from '@/headerSlot';
 import { cn } from '@/lib/cn';
-import { SIDE_PLURAL } from '@/lib/french';
 import { useOnlineGame } from '@/online/useOnlineGame';
+import { useSideNames } from '@/theme/context';
 
 const Banner = ({ children, tone = 'info' }: { children: React.ReactNode; tone?: 'info' | 'error' }) => (
   <div
@@ -41,6 +41,7 @@ interface OnlinePanelProps {
 
 export const OnlinePanel = ({ applyPendingUpdate, onBusyChange, onLeaveActionChange }: OnlinePanelProps = {}) => {
   const g = useOnlineGame();
+  const sides = useSideNames();
   const [joinCode, setJoinCode] = useState('');
   const isInRoom = g.status !== 'idle' && g.status !== 'error';
   const hasLeaveAction = g.status !== 'idle' && g.status !== 'error' && g.status !== 'connecting';
@@ -205,7 +206,7 @@ export const OnlinePanel = ({ applyPendingUpdate, onBusyChange, onLeaveActionCha
       <GameLayout
         hint={
           <>
-            Vous jouez les {SIDE_PLURAL[controller.you]}. Faites glisser un pion là où il va, ou cliquez-le puis sa
+            Vous jouez les {sides[controller.you].many}. Faites glisser un pion là où il va, ou cliquez-le puis sa
             destination.
             <ShortcutHint />
           </>

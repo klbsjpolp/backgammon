@@ -7,7 +7,8 @@ A backgammon game played against the AI on one device, or online between two peo
 ### Who plays
 
 **Player**:
-One of the two sides of a game, named by its colour: white or black.
+One of the two sides of a game, named by its colour: white or black. On screen a theme may call them by the
+colour its checkers are drawn in ("rose" and "bleu" on Carnival); in code and prose they stay white and black.
 _Avoid_: side, user, colour (when the participant is meant)
 
 **AI**:

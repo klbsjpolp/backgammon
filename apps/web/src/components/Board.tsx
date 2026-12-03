@@ -13,7 +13,8 @@ import {
   type Player,
 } from '@backgammon/core';
 import { cn } from '@/lib/cn';
-import { SIDE, SIDE_PLURAL } from '@/lib/french';
+import type { SideNames } from '@/lib/french';
+import { useSideNames } from '@/theme/context';
 import { barPile, describeMotions, offPile, pointPile, type PileId } from '@/lib/boardDiff';
 import { outerChecker } from '@/lib/checkerStack';
 import { centreOf, flyChecker, FLIGHT_MS, HIT_DELAY_MS, HIT_FLIGHT_MS, type StopFlight } from '@/lib/checkerFlight';
@@ -67,11 +68,11 @@ const signedFor = (player: Player, count: number): number => (player === 'white'
 const pointNumber = (you: Player, index: number): number => (you === 'white' ? index + 1 : POINT_COUNT - index);
 
 /** How a point reads out loud: who is standing on it, and how many. */
-const describeOccupancy = (count: number): string => {
+const describeOccupancy = (count: number, sides: SideNames): string => {
   if (count === 0) return 'vide';
   const n = Math.abs(count);
-  const colour = count > 0 ? SIDE.white : SIDE.black;
-  return `${n} pion${n === 1 ? '' : 's'} ${colour}${n === 1 ? '' : 's'}`;
+  const side = count > 0 ? sides.white : sides.black;
+  return n === 1 ? `1 pion ${side.one}` : `${n} pions ${side.many}`;
 };
 
 /**
@@ -201,6 +202,7 @@ const Point = ({
   onDoubleClick,
   onPointerDown,
 }: PointProps) => {
+  const sides = useSideNames();
   const playable = selectable || selected || target;
   const role = selected
     ? ', vous tenez le pion à déplacer'
@@ -216,7 +218,7 @@ const Point = ({
       onClick={onClick}
       onDoubleClick={onDoubleClick}
       onPointerDown={onPointerDown}
-      aria-label={`flèche ${number}, ${describeOccupancy(count)}${role}`}
+      aria-label={`flèche ${number}, ${describeOccupancy(count, sides)}${role}`}
       aria-pressed={selectable || selected ? selected : undefined}
       // Not `disabled`: the point still has to be readable, and a disabled
       // button drops out of the accessible tree in some readers. This keeps it
@@ -729,6 +731,7 @@ const useLastThrow = (state: GameState): Throw | null => {
 };
 
 export const Board = ({ controller }: { controller: BoardController }) => {
+  const sides = useSideNames();
   const { state, you, selectableFroms, selectedFrom, targets, targetsFrom, selectFrom, moveChecker } = controller;
   const band = useBoardBand();
   const board = state.board;
@@ -824,10 +827,10 @@ export const Board = ({ controller }: { controller: BoardController }) => {
            * said they were outside the game.
            */}
           <div className="board-bar flex w-board-tray flex-col items-stretch justify-between self-stretch rounded-md border border-bar-line bg-bar">
-            <Tray label={`${SIDE_PLURAL[them]} sortis`} owner={them} value={board.off[them]} orientation="top" />
+            <Tray label={`${sides[them].many} sortis`} owner={them} value={board.off[them]} orientation="top" />
             <Cube cube={state.cube} you={you} />
             <Tray
-              label={`${SIDE_PLURAL[you]} sortis`}
+              label={`${sides[you].many} sortis`}
               owner={you}
               value={board.off[you]}
               orientation="bottom"

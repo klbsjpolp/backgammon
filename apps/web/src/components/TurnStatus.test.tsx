@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { applyRoll, createInitialState, type GameState } from '@backgammon/core';
 import { TurnAnnouncer, TurnStatus } from './TurnStatus';
+import { ThemeContext } from '@/theme/context';
 
 /**
  * The pair as a panel mounts it: the region that speaks is a sibling of the
@@ -153,5 +154,21 @@ describe('TurnStatus — what is announced', () => {
     );
     expect(container.querySelectorAll('[aria-live]')).toHaveLength(1);
     expect(liveRegion(container)?.className).toContain('sr-only');
+  });
+});
+
+describe('TurnStatus — the sides are named by the theme', () => {
+  // A board of pink and navy checkers announced as "blanc" and "noir" makes the
+  // player translate every turn, and a screen-reader user hears a colour nobody
+  // can see. The names come from the active theme, the pip tags included.
+  it('says what the checkers on screen are', () => {
+    const state = applyRoll(createInitialState('black'), [6, 3]);
+    const { container } = render(
+      <ThemeContext.Provider value={{ theme: 'carnival', setTheme: () => {} }}>
+        <Status state={state} you="white" opponentLabel="IA" />
+      </ThemeContext.Provider>,
+    );
+    expect(liveRegion(container)?.textContent).toMatch(/^Bleu doit jouer \(IA\)/);
+    expect(screen.getByText(/pips R 167 \/ B 167/)).toBeDefined();
   });
 });

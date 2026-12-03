@@ -96,7 +96,7 @@ describe('theme switcher', () => {
         .getAllByRole('button')
         .map((button) => button.getAttribute('aria-label'));
     expect(names('Thèmes sombres')).toEqual(['thème Classique', 'thème Minuit', 'thème Casino', 'thème Ardoise']);
-    expect(names('Thèmes clairs')).toEqual(['thème Parchemin', 'thème Cerisier', 'thème Encre']);
+    expect(names('Thèmes clairs')).toEqual(['thème Parchemin', 'thème Cerisier', 'thème Encre', 'thème Carnaval']);
   });
 
   it('draws each swatch in the theme it selects, not the active one', () => {
@@ -114,6 +114,7 @@ describe('theme switcher', () => {
       'parchment',
       'blossom',
       'ink',
+      'carnival',
     ]);
   });
 

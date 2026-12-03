@@ -8,11 +8,32 @@ import type { Player, WinKind } from '@backgammon/core';
  * three different ways, so every sentence that names one comes here.
  */
 
-/** Mid-sentence: "videau ×2 (noir)". See {@link capitalise} for the other half. */
-export const SIDE: Record<Player, string> = { white: 'blanc', black: 'noir' };
+/**
+ * What a theme calls one side: `one` mid-sentence ("videau ×2 (noir)"), `many`
+ * for its checkers ("vous jouez les noirs"). Plurals are spelled out rather than
+ * derived because French ones are not all an added s.
+ */
+export interface SideName {
+  one: string;
+  many: string;
+}
 
-/** The checkers of a side rather than the side itself: "vous jouez les blancs". */
-export const SIDE_PLURAL: Record<Player, string> = { white: 'blancs', black: 'noirs' };
+export type SideNames = Record<Player, SideName>;
+
+/**
+ * The seats are named after the checkers on screen, so the names belong to the
+ * theme: "les blancs jouent" over a board of pink checkers makes the player
+ * translate on every turn, and someone following by screen reader beside a
+ * sighted player hears a colour neither of them can see. These are the names
+ * every theme with white-and-black checkers shares.
+ */
+export const WHITE_AND_BLACK: SideNames = {
+  white: { one: 'blanc', many: 'blancs' },
+  black: { one: 'noir', many: 'noirs' },
+};
+
+/** The one-letter tag in the pip count: "pips B 167 / N 167". */
+export const sideInitial = (name: SideName): string => name.one.charAt(0).toUpperCase();
 
 /**
  * Carries its article, because the three kinds do not share one: a French
