@@ -191,9 +191,27 @@ describe('useOnlineGame', () => {
     socket().emit({ type: 'relayed', fromSeat: 1, kind: 'move', payload: { type: 'roll' } });
     socket().emit({ type: 'actionRejected', code: 'not_your_turn', reason: 'not your turn' });
 
+    socket().emit({ type: 'relayed', fromSeat: 1, kind: 'move', payload: { type: 'nonsense' } });
+
     expect(warn).toHaveBeenCalledWith("The host refused seat 1's roll: notYourTurn", { type: 'roll' });
+    expect(warn).toHaveBeenCalledWith('Dropped a relayed action that could not be parsed', { type: 'nonsense' });
     expect(warn).toHaveBeenCalledWith('The relay refused an action', 'not_your_turn', 'not your turn');
     expect(result.current.error).toBeNull();
+    warn.mockRestore();
+  });
+
+  it('writes a guest’s dropped view to the console too', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { result } = renderHook(() => useOnlineGame());
+    await act(async () => {
+      await result.current.joinRoom('ABCD');
+    });
+    socket().open();
+    socket().emit(gameStarted);
+
+    socket().emit({ type: 'relayed', fromSeat: 0, kind: 'view', payload: { phase: 'moving' } });
+
+    expect(warn).toHaveBeenCalledWith('Dropped a relayed view that could not be parsed', { phase: 'moving' });
     warn.mockRestore();
   });
 
@@ -227,6 +245,24 @@ describe('useOnlineGame', () => {
     act(() => socket().onerror?.());
 
     expect(result.current.error).toBe('Erreur de connexion.');
+  });
+
+  it('sends nothing before the socket opens or after the room is left', async () => {
+    const { result } = renderHook(() => useOnlineGame());
+    await act(async () => {
+      await result.current.hostRoom();
+    });
+    const ws = socket();
+
+    act(() => result.current.setReady('Ana'));
+    act(() => ws.onclose?.());
+    expect(ws.sent).toEqual([]);
+    expect(result.current.status).toBe('disconnected');
+
+    act(() => result.current.leave());
+    act(() => result.current.start());
+    expect(ws.sent).toEqual([]);
+    expect(result.current.status).toBe('idle');
   });
 
   it('keeps the relay from timing the room out', async () => {
@@ -276,9 +312,13 @@ describe('useOnlineGame', () => {
       });
 
       expect(first.closed).toBe(true);
+      // Whatever the old socket still has in flight lands nowhere.
+      first.open();
+      first.emit({ type: 'roomClosed', roomCode: 'ABCD', status: 'FINISHED' });
+      act(() => first.onerror?.());
       act(() => first.onclose?.());
-      expect(result.current.status).toBe('connecting');
-      expect(result.current.seat).toBeNull();
+      expect(result.current).toMatchObject({ status: 'connecting', error: null, seat: null });
+      expect(first.sentOfType('auth')).toHaveLength(1);
     });
   });
 });
