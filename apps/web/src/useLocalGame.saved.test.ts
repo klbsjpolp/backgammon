@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { createInitialState, type GameState } from '@backgammon/core';
 import { SAVED_GAME_STORAGE_KEY } from '@/lib/savedGame';
-import { useLocalGame } from './useLocalGame';
+import { useLocalTable } from '@/testing/localGame';
 
 const saved = (): unknown => JSON.parse(localStorage.getItem(SAVED_GAME_STORAGE_KEY) ?? 'null');
 
@@ -16,21 +16,21 @@ describe('useLocalGame — the saved game', () => {
   });
 
   it('saves the game as it changes', () => {
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalTable());
     act(() => result.current.rollDice());
 
     expect(saved()).toEqual(result.current.state);
   });
 
   it('picks up where the last visit left off', () => {
-    const first = renderHook(() => useLocalGame());
+    const first = renderHook(() => useLocalTable());
     act(() => first.result.current.rollDice());
     const played = first.result.current.state;
     first.unmount();
 
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalTable());
     expect(result.current.state).toEqual(played);
-    expect(result.current.legalMoves.length).toBeGreaterThan(0);
+    expect(result.current.allowed.moves.length).toBeGreaterThan(0);
   });
 
   it('keeps a finished game, so the result is still there to read', () => {
@@ -41,7 +41,7 @@ describe('useLocalGame — the saved game', () => {
     };
     localStorage.setItem(SAVED_GAME_STORAGE_KEY, JSON.stringify(over));
 
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalTable());
     expect(result.current.state.result).toEqual(over.result);
   });
 
@@ -52,7 +52,7 @@ describe('useLocalGame — the saved game', () => {
     delete older.noPlay;
     localStorage.setItem(SAVED_GAME_STORAGE_KEY, JSON.stringify(older));
 
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalTable());
     expect(result.current.state).toEqual(createInitialState('white'));
   });
 
@@ -60,7 +60,7 @@ describe('useLocalGame — the saved game', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     localStorage.setItem(SAVED_GAME_STORAGE_KEY, '{"board":"nonsense"}');
 
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalTable());
     expect(result.current.state).toEqual(createInitialState('white'));
     expect(warn).toHaveBeenCalledOnce();
   });
@@ -69,7 +69,7 @@ describe('useLocalGame — the saved game', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     localStorage.setItem(SAVED_GAME_STORAGE_KEY, '{');
 
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalTable());
     expect(result.current.state).toEqual(createInitialState('white'));
   });
 
@@ -78,7 +78,7 @@ describe('useLocalGame — the saved game', () => {
       throw new DOMException('denied', 'SecurityError');
     });
 
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalTable());
     expect(result.current.state).toEqual(createInitialState('white'));
   });
 
@@ -87,13 +87,13 @@ describe('useLocalGame — the saved game', () => {
       throw new DOMException('quota', 'QuotaExceededError');
     });
 
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalTable());
     act(() => result.current.rollDice());
     expect(result.current.state.phase).toBe('moving');
   });
 
   it('overwrites the saved game with the new one', () => {
-    const { result } = renderHook(() => useLocalGame());
+    const { result } = renderHook(() => useLocalTable());
     act(() => result.current.rollDice());
     act(() => result.current.newGame());
 

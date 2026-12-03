@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Board, type BoardController } from '@/components/Board';
+import { Board } from '@/components/Board';
 import { Button, ConfirmButton } from '@/components/Button';
-import { Controls, GameLayout, ShortcutHint } from '@/components/GameLayout';
+import { Controls, GameLayout, PlayHint } from '@/components/GameLayout';
 import { TurnControls } from '@/components/TurnControls';
 import { TurnAnnouncer, TurnStatus } from '@/components/TurnStatus';
 import { useHeaderSlot } from '@/headerSlot';
 import { cn } from '@/lib/cn';
 import { useOnlineGame } from '@/online/useOnlineGame';
-import { useSideNames } from '@/theme/context';
+import { useSeat } from '@/useSeat';
 
 const Banner = ({ children, tone = 'info' }: { children: React.ReactNode; tone?: 'info' | 'error' }) => (
   <div
@@ -41,7 +41,9 @@ interface OnlinePanelProps {
 
 export const OnlinePanel = ({ applyPendingUpdate, onBusyChange, onLeaveActionChange }: OnlinePanelProps = {}) => {
   const g = useOnlineGame();
-  const sides = useSideNames();
+  // Called before any of the screens below returns, and null until there is a
+  // seat — the lobby has none.
+  const controls = useSeat(g.seat);
   const [joinCode, setJoinCode] = useState('');
   const isInRoom = g.status !== 'idle' && g.status !== 'error';
   const hasLeaveAction = g.status !== 'idle' && g.status !== 'error' && g.status !== 'connecting';
@@ -164,8 +166,7 @@ export const OnlinePanel = ({ applyPendingUpdate, onBusyChange, onLeaveActionCha
   }
 
   // --- In game (playing / gameOver / disconnected) -------------------------
-  const state = g.state;
-  if (!state) {
+  if (!controls) {
     const quitButton = (
       <ConfirmButton
         label="Quitter"
@@ -185,58 +186,25 @@ export const OnlinePanel = ({ applyPendingUpdate, onBusyChange, onLeaveActionCha
     );
   }
 
-  const controller: BoardController = {
-    state,
-    you: g.myPlayer ?? 'white',
-    selectableFroms: g.selectableFroms,
-    selectedFrom: g.selectedFrom,
-    targets: g.targets,
-    clickPoint: g.clickPoint,
-    playOnlyMove: g.playOnlyMove,
-    targetsFrom: g.targetsFrom,
-    selectFrom: g.selectFrom,
-    moveChecker: g.moveChecker,
-  };
+  const { state, you } = controls;
 
   return (
     <>
       {/* Outside `GameLayout`, and so outside the layout it chooses — see
           `LocalPanel`, and `TurnAnnouncer` itself. */}
-      <TurnAnnouncer state={state} you={controller.you} />
+      <TurnAnnouncer state={state} you={you} />
       <GameLayout
-        hint={
-          <>
-            Vous jouez les {sides[controller.you].many}. Faites glisser un pion là où il va, ou cliquez-le puis sa
-            destination.
-            <ShortcutHint />
-          </>
-        }
+        hint={<PlayHint you={you} />}
         status={
           <div className="flex w-full flex-col gap-2">
             {g.status === 'disconnected' && <Banner tone="error">{g.error ?? 'Connexion perdue.'}</Banner>}
-            <TurnStatus state={state} you={controller.you} />
+            <TurnStatus state={state} you={you} />
           </div>
         }
-        board={<Board controller={controller} />}
+        board={<Board controls={controls} />}
         controls={
           <Controls
-            primary={
-              <TurnControls
-                canRoll={g.allowed.roll}
-                canDouble={g.allowed.double}
-                isMoving={g.allowed.moves.length > 0}
-                canUndo={g.allowed.undo}
-                isDoubleToYou={g.allowed.respond}
-                isHolding={g.selectedFrom !== null}
-                autoRoll={g.autoRoll}
-                onRoll={g.rollDice}
-                onAutoRollChange={g.setAutoRoll}
-                onDouble={g.double}
-                onUndo={g.undo}
-                onRespond={g.respond}
-                onClearSelection={g.clearSelection}
-              />
-            }
+            primary={<TurnControls controls={controls} />}
             danger={
               // "Quitter ?" rather than "Quitter la partie ?": kept short from when
               // this sat in the narrow danger row beside the dice. It now lives in

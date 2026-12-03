@@ -6,11 +6,11 @@ import { soleMoveFrom } from '@/lib/soleMove';
  * Holding a checker and putting it down — the click flow, and what a drag needs
  * on top of it.
  *
- * Local and online play differ in where the legal moves come from and in what
- * playing one *does* (the local game applies it, the online one relays it), and
- * in nothing else. Both had written this out themselves, which is exactly how the
- * two modes drifted apart before; one copy means a gesture added here is a
- * gesture in both.
+ * Local and online play differ in what playing a move *does* (the local game
+ * applies it, the online one relays it), and in nothing else. Both had written
+ * this out themselves, which is exactly how the two modes drifted apart before;
+ * one copy means a gesture added here is a gesture in both. `useSeat` is its one
+ * caller.
  */
 export interface CheckerSelection {
   /** Points (and `BAR`) a checker can leave this turn. */
@@ -56,6 +56,14 @@ export const useCheckerSelection = (legalMoves: readonly Move[], play: (move: Mo
   useEffect(() => {
     playRef.current = play;
   });
+
+  // Let go once there is nothing left to move. Deriving `selectedFrom` below
+  // already hides a stale point, but the point itself stays held: start a new
+  // game holding a checker, roll, and the ring would come back on whatever that
+  // point now is. The local game used to clear it by hand when it started a new
+  // one; a new game always opens with nothing to move, so this covers every way
+  // a game can be replaced under a held checker, not only the one remembered.
+  if (held !== null && legalMoves.length === 0) setHeld(null);
 
   const selectableFroms = useMemo(() => [...new Set(legalMoves.map((m) => m.from))], [legalMoves]);
 

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { BAR, createInitialState, OFF, type GameState, type Player } from '@backgammon/core';
-import { Board, type BoardController } from './Board';
+import { Board, type BoardControls } from './Board';
 
 /*
  * jsdom has no layout, and a drag is almost entirely layout: which square the
@@ -118,7 +118,7 @@ const movingState = (): GameState => {
   };
 };
 
-const controllerFor = (overrides: Partial<BoardController> = {}): BoardController => ({
+const controlsFor = (overrides: Partial<BoardControls> = {}): BoardControls => ({
   state: movingState(),
   you: 'white' as Player,
   selectableFroms: [5],
@@ -162,8 +162,8 @@ afterEach(() => {
 
 describe('dragging a checker', () => {
   it('leaves a press that does not travel to the click flow', () => {
-    const controller = controllerFor();
-    render(<Board controller={controller} />);
+    const controls = controlsFor();
+    render(<Board controls={controls} />);
     const source = pointAt(5);
 
     fireEvent(source, pointerEvent('pointerdown', { clientX: 100, clientY: 20 }));
@@ -173,21 +173,21 @@ describe('dragging a checker', () => {
 
     // A tap is still a tap: nothing was picked up, and the click that follows is
     // the one the click flow has always answered.
-    expect(controller.selectFrom).not.toHaveBeenCalled();
-    expect(controller.clickPoint).toHaveBeenCalledWith(5);
+    expect(controls.selectFrom).not.toHaveBeenCalled();
+    expect(controls.clickPoint).toHaveBeenCalledWith(5);
   });
 
   it('picks the checker up once the pointer has travelled', () => {
-    const controller = controllerFor();
-    render(<Board controller={controller} />);
+    const controls = controlsFor();
+    render(<Board controls={controls} />);
     dragFrom(pointAt(5), 2);
 
-    expect(controller.selectFrom).toHaveBeenCalledWith(5);
+    expect(controls.selectFrom).toHaveBeenCalledWith(5);
     expect(document.body.getAttribute('data-drag-active')).toBe('true');
   });
 
   it('takes the checker off the point it left and puts it under the pointer', () => {
-    render(<Board controller={controllerFor()} />);
+    render(<Board controls={controlsFor()} />);
     const source = pointAt(5);
     dragFrom(source, 2);
 
@@ -203,47 +203,47 @@ describe('dragging a checker', () => {
   });
 
   it('plays the move when it is let go over a destination', () => {
-    const controller = controllerFor();
-    render(<Board controller={controller} />);
+    const controls = controlsFor();
+    render(<Board controls={controls} />);
     const at = dragFrom(pointAt(5), 2);
     fireEvent(window, pointerEvent('pointerup', { clientX: at.x, clientY: at.y }));
 
-    expect(controller.moveChecker).toHaveBeenCalledWith(5, 2);
+    expect(controls.moveChecker).toHaveBeenCalledWith(5, 2);
     expect(document.body.hasAttribute('data-drag-active')).toBe(false);
   });
 
   it('bears off when it is let go over your own tray', () => {
-    const controller = controllerFor();
-    render(<Board controller={controller} />);
+    const controls = controlsFor();
+    render(<Board controls={controls} />);
     const at = dragFrom(pointAt(5), OFF);
     fireEvent(window, pointerEvent('pointerup', { clientX: at.x, clientY: at.y }));
 
-    expect(controller.moveChecker).toHaveBeenCalledWith(5, OFF);
+    expect(controls.moveChecker).toHaveBeenCalledWith(5, OFF);
   });
 
   it('keeps hold of the checker when it is let go over nothing', () => {
     // The gesture is not thrown away: the checker stays selected, so the
     // destination is one tap away rather than a drag away.
-    const controller = controllerFor();
-    render(<Board controller={controller} />);
+    const controls = controlsFor();
+    render(<Board controls={controls} />);
     const at = dragFrom(pointAt(5), 11);
     fireEvent(window, pointerEvent('pointerup', { clientX: at.x, clientY: at.y }));
 
-    expect(controller.moveChecker).not.toHaveBeenCalled();
-    expect(controller.selectFrom).toHaveBeenCalledWith(5);
+    expect(controls.moveChecker).not.toHaveBeenCalled();
+    expect(controls.selectFrom).toHaveBeenCalledWith(5);
   });
 
   it('swallows the click the browser fires after a drag', () => {
     // Which would otherwise reach the point the drag started on and undo the
     // selection the drag just made.
-    const controller = controllerFor();
-    render(<Board controller={controller} />);
+    const controls = controlsFor();
+    render(<Board controls={controls} />);
     const source = pointAt(5);
     const at = dragFrom(source, 2);
     fireEvent(window, pointerEvent('pointerup', { clientX: at.x, clientY: at.y }));
     fireEvent.click(source);
 
-    expect(controller.clickPoint).not.toHaveBeenCalled();
+    expect(controls.clickPoint).not.toHaveBeenCalled();
   });
 
   describe('the click it swallows', () => {
@@ -297,23 +297,23 @@ describe('dragging a checker', () => {
   });
 
   it('gives the checker back on Escape', () => {
-    const controller = controllerFor();
-    render(<Board controller={controller} />);
+    const controls = controlsFor();
+    render(<Board controls={controls} />);
     dragFrom(pointAt(5), 2);
     fireEvent.keyDown(window, { key: 'Escape' });
 
-    expect(controller.selectFrom).toHaveBeenLastCalledWith(null);
-    expect(controller.moveChecker).not.toHaveBeenCalled();
+    expect(controls.selectFrom).toHaveBeenLastCalledWith(null);
+    expect(controls.moveChecker).not.toHaveBeenCalled();
     expect(document.body.hasAttribute('data-drag-active')).toBe(false);
   });
 
   it('lets the board go when the system takes the gesture away', () => {
-    const controller = controllerFor();
-    render(<Board controller={controller} />);
+    const controls = controlsFor();
+    render(<Board controls={controls} />);
     dragFrom(pointAt(5), 2);
     fireEvent(window, pointerEvent('pointercancel', { clientX: 0, clientY: 0 }));
 
-    expect(controller.moveChecker).not.toHaveBeenCalled();
+    expect(controls.moveChecker).not.toHaveBeenCalled();
     expect(document.body.hasAttribute('data-drag-active')).toBe(false);
     // And the guard is released, so the next drag still starts.
     dragFrom(pointAt(5), 2);
@@ -325,7 +325,7 @@ describe('dragging a checker', () => {
     // The scroll lock. Left to itself the browser reads a finger travelling down a
     // point as a page scroll and takes the gesture back mid-flight, which ends the
     // pointer stream and drops the checker in the air.
-    render(<Board controller={controllerFor()} />);
+    render(<Board controls={controlsFor()} />);
     dragFrom(pointAt(5), 2, 'touch');
 
     const held = new Event('touchmove', { bubbles: true, cancelable: true });
@@ -339,7 +339,7 @@ describe('dragging a checker', () => {
   });
 
   it('leaves the page scrolling under a mouse drag, which never took it', () => {
-    render(<Board controller={controllerFor()} />);
+    render(<Board controls={controlsFor()} />);
     dragFrom(pointAt(5), 2);
 
     const scroll = new Event('touchmove', { bubbles: true, cancelable: true });
@@ -349,22 +349,22 @@ describe('dragging a checker', () => {
   });
 
   it('refuses to pick up a point with nothing of yours to move', () => {
-    const controller = controllerFor();
-    render(<Board controller={controller} />);
+    const controls = controlsFor();
+    render(<Board controls={controls} />);
     dragFrom(pointAt(2), 5);
 
-    expect(controller.selectFrom).not.toHaveBeenCalled();
+    expect(controls.selectFrom).not.toHaveBeenCalled();
     expect(document.body.hasAttribute('data-drag-active')).toBe(false);
   });
 
   it('leaves a right-click to the context menu', () => {
-    const controller = controllerFor();
-    render(<Board controller={controller} />);
+    const controls = controlsFor();
+    render(<Board controls={controls} />);
     const start = centreOfZone(5);
     fireEvent(pointAt(5), pointerEvent('pointerdown', { clientX: start.x, clientY: start.y, button: 2 }));
     fireEvent(window, pointerEvent('pointermove', { clientX: start.x + 40, clientY: start.y }));
 
-    expect(controller.selectFrom).not.toHaveBeenCalled();
+    expect(controls.selectFrom).not.toHaveBeenCalled();
     expect(document.body.hasAttribute('data-drag-active')).toBe(false);
   });
 
@@ -372,12 +372,12 @@ describe('dragging a checker', () => {
     // Backgrounding can end the pointer stream without ever delivering an up or a
     // cancel. Nothing would then release the one-gesture guard or the touch lock,
     // and the board would come back inert.
-    const controller = controllerFor();
-    render(<Board controller={controller} />);
+    const controls = controlsFor();
+    render(<Board controls={controls} />);
     dragFrom(pointAt(5), 2, 'touch');
     fireEvent.blur(window);
 
-    expect(controller.moveChecker).not.toHaveBeenCalled();
+    expect(controls.moveChecker).not.toHaveBeenCalled();
     expect(document.body.hasAttribute('data-drag-active')).toBe(false);
     // The page scrolls again, and the next drag still starts.
     const freed = new Event('touchmove', { bubbles: true, cancelable: true });
@@ -390,25 +390,25 @@ describe('dragging a checker', () => {
   it('will not start a second drag while one is in the air', () => {
     // Two fingers, two points: the second would take the selection and the first
     // would then commit it from the wrong place.
-    const controller = controllerFor({ selectableFroms: [5, 2], targetsFrom: () => [8] });
-    render(<Board controller={controller} />);
+    const controls = controlsFor({ selectableFroms: [5, 2], targetsFrom: () => [8] });
+    render(<Board controls={controls} />);
     dragFrom(pointAt(5), 8);
     fireEvent(pointAt(2), pointerEvent('pointerdown', { ...atZone(2), pointerId: 2 }));
     fireEvent(window, pointerEvent('pointermove', { clientX: 300, clientY: 20, pointerId: 2 }));
 
-    expect(controller.selectFrom).toHaveBeenCalledTimes(1);
-    expect(controller.selectFrom).toHaveBeenCalledWith(5);
+    expect(controls.selectFrom).toHaveBeenCalledTimes(1);
+    expect(controls.selectFrom).toHaveBeenCalledWith(5);
     fireEvent(window, pointerEvent('pointerup', { ...atZone(8) }));
   });
 
   it('enters from the bar by dragging off it', () => {
     const state = movingState();
-    const controller = controllerFor({
+    const controls = controlsFor({
       state: { ...state, board: { ...state.board, bar: { white: 1, black: 0 } } },
       selectableFroms: [BAR],
       targetsFrom: (from) => (from === BAR ? [2] : []),
     });
-    render(<Board controller={controller} />);
+    render(<Board controls={controls} />);
 
     const bar = screen.getByLabelText(/^barre,/);
     const start = centreOfZone(NOWHERE_SLOT);
@@ -418,8 +418,8 @@ describe('dragging a checker', () => {
     fireEvent(window, pointerEvent('pointermove', { clientX: at.x, clientY: at.y }));
     fireEvent(window, pointerEvent('pointerup', { clientX: at.x, clientY: at.y }));
 
-    expect(controller.selectFrom).toHaveBeenCalledWith(BAR);
-    expect(controller.moveChecker).toHaveBeenCalledWith(BAR, 2);
+    expect(controls.selectFrom).toHaveBeenCalledWith(BAR);
+    expect(controls.moveChecker).toHaveBeenCalledWith(BAR, 2);
   });
 });
 
@@ -437,7 +437,7 @@ const PlayableBoard = () => {
       points[to] += 1;
       return { ...s, board: { ...s.board, points } };
     });
-  const controller: BoardController = {
+  const controls: BoardControls = {
     state,
     you: 'white',
     selectableFroms: [5],
@@ -451,7 +451,7 @@ const PlayableBoard = () => {
     selectFrom: vi.fn(),
     moveChecker: play,
   };
-  return <Board controller={controller} />;
+  return <Board controls={controls} />;
 };
 
 /** Where the checker being moved was standing: on point 5, where the board recorded it. */
@@ -541,14 +541,14 @@ describe('the flight a drag leaves behind', () => {
   it('sends nothing home from a press the system took before it travelled', () => {
     // The checker never left its point, so a flight back to it would be a checker
     // leaping out of the stack and landing where it already was.
-    const controller = controllerFor();
-    render(<Board controller={controller} />);
+    const controls = controlsFor();
+    render(<Board controls={controls} />);
     const start = centreOfZone(5);
     fireEvent(pointAt(5), pointerEvent('pointerdown', { clientX: start.x, clientY: start.y, pointerType: 'touch' }));
     fireEvent(window, pointerEvent('pointercancel', { clientX: start.x, clientY: start.y, pointerType: 'touch' }));
 
     expect(flyers).toHaveLength(0);
-    expect(controller.selectFrom).not.toHaveBeenCalled();
+    expect(controls.selectFrom).not.toHaveBeenCalled();
   });
 
   it('lands a return still in the air the moment the board moves', () => {

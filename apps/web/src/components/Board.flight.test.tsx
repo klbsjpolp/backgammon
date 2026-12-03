@@ -3,7 +3,7 @@ import { render } from '@testing-library/react';
 import { createInitialState, type Board as BoardState, type GameState, type Player } from '@backgammon/core';
 import { FLIGHT_MS, HIT_DELAY_MS, HIT_FLIGHT_MS } from '@/lib/checkerFlight';
 import { AI_MOVE_MS } from '@/useLocalGame';
-import { Board, type BoardController } from './Board';
+import { Board, type BoardControls } from './Board';
 
 /*
  * jsdom has neither layout nor Web Animations, which are the two things a flight
@@ -103,7 +103,7 @@ const boardOf = (points: Record<number, number>, rest: Partial<BoardState> = {})
   ...rest,
 });
 
-const controllerFor = (board: BoardState, you: Player = 'white'): BoardController => ({
+const controlsFor = (board: BoardState, you: Player = 'white'): BoardControls => ({
   state: { ...createInitialState(you), board, phase: 'moving' } satisfies GameState,
   you,
   selectableFroms: [],
@@ -128,13 +128,13 @@ const hiddenPiles = (): string[] =>
 
 describe('checker flights', () => {
   it('stays still on the first paint, having nothing to come from', () => {
-    render(<Board controller={controllerFor(boardOf({ 13: 5, 8: 3 }))} />);
+    render(<Board controls={controlsFor(boardOf({ 13: 5, 8: 3 }))} />);
     expect(flights).toEqual([]);
   });
 
   it('flies a stand-in to the point the move landed on, and hides what it stands for', () => {
-    const { rerender } = render(<Board controller={controllerFor(boardOf({ 13: 5, 8: 3 }))} />);
-    rerender(<Board controller={controllerFor(boardOf({ 13: 4, 8: 4 }))} />);
+    const { rerender } = render(<Board controls={controlsFor(boardOf({ 13: 5, 8: 3 }))} />);
+    rerender(<Board controls={controlsFor(boardOf({ 13: 4, 8: 4 }))} />);
 
     expect(flights).toHaveLength(1);
     expect(flights[0].options.duration).toBe(FLIGHT_MS);
@@ -148,8 +148,8 @@ describe('checker flights', () => {
   });
 
   it('shows the checker again once its stand-in lands', () => {
-    const { rerender } = render(<Board controller={controllerFor(boardOf({ 13: 5, 8: 3 }))} />);
-    rerender(<Board controller={controllerFor(boardOf({ 13: 4, 8: 4 }))} />);
+    const { rerender } = render(<Board controls={controlsFor(boardOf({ 13: 5, 8: 3 }))} />);
+    rerender(<Board controls={controlsFor(boardOf({ 13: 4, 8: 4 }))} />);
     settle(flights[0]);
 
     expect(hiddenPiles()).toEqual([]);
@@ -157,8 +157,8 @@ describe('checker flights', () => {
   });
 
   it('sends the blot to the bar a beat after the checker that hit it lands', () => {
-    const { rerender } = render(<Board controller={controllerFor(boardOf({ 13: 5, 8: -1 }))} />);
-    rerender(<Board controller={controllerFor(boardOf({ 13: 4, 8: 1 }, { bar: { white: 0, black: 1 } }))} />);
+    const { rerender } = render(<Board controls={controlsFor(boardOf({ 13: 5, 8: -1 }))} />);
+    rerender(<Board controls={controlsFor(boardOf({ 13: 4, 8: 1 }, { bar: { white: 0, black: 1 } }))} />);
 
     expect(flights).toHaveLength(2);
     expect(flights[0].options.delay ?? 0).toBe(0);
@@ -170,8 +170,8 @@ describe('checker flights', () => {
 
   it('flies a drawn checker into the tray when one is borne off, and lands it on edge', () => {
     const before = boardOf({ 2: 3 }, { off: { white: 12, black: 0 } });
-    const { rerender } = render(<Board controller={controllerFor(before)} />);
-    rerender(<Board controller={controllerFor(boardOf({ 2: 2 }, { off: { white: 13, black: 0 } }))} />);
+    const { rerender } = render(<Board controls={controlsFor(before)} />);
+    rerender(<Board controls={controlsFor(boardOf({ 2: 2 }, { off: { white: 13, black: 0 } }))} />);
 
     expect(flights).toHaveLength(1);
     // The tray holds a slice, which is no shape to fly a checker in: the stand-in
@@ -199,29 +199,29 @@ describe('checker flights', () => {
   });
 
   it('takes a superseded stand-in off the page when the next move lands', () => {
-    const { rerender } = render(<Board controller={controllerFor(boardOf({ 13: 5, 8: 3 }))} />);
-    rerender(<Board controller={controllerFor(boardOf({ 13: 4, 8: 4 }))} />);
+    const { rerender } = render(<Board controls={controlsFor(boardOf({ 13: 5, 8: 3 }))} />);
+    rerender(<Board controls={controlsFor(boardOf({ 13: 4, 8: 4 }))} />);
     const first = flights[0];
-    rerender(<Board controller={controllerFor(boardOf({ 13: 3, 8: 5 }))} />);
+    rerender(<Board controls={controlsFor(boardOf({ 13: 3, 8: 5 }))} />);
 
     expect(document.body.contains(first.element)).toBe(false);
     expect(hiddenPiles()).toEqual(['point-8']);
   });
 
   it('does not move a board that jumped more than one move', () => {
-    const { rerender } = render(<Board controller={controllerFor(boardOf({ 13: 5, 8: 3 }))} />);
-    rerender(<Board controller={controllerFor(boardOf({ 13: 3, 8: 4, 7: 1 }))} />);
+    const { rerender } = render(<Board controls={controlsFor(boardOf({ 13: 5, 8: 3 }))} />);
+    rerender(<Board controls={controlsFor(boardOf({ 13: 3, 8: 4, 7: 1 }))} />);
 
     expect(flights).toEqual([]);
     expect(hiddenPiles()).toEqual([]);
   });
 
   it('does not move a board that was resized under the move', () => {
-    const { container, rerender } = render(<Board controller={controllerFor(boardOf({ 13: 5, 8: 3 }))} />);
+    const { container, rerender } = render(<Board controls={controlsFor(boardOf({ 13: 5, 8: 3 }))} />);
     // Forget the root's rect and it measures somewhere new, which is what a
     // rotated phone looks like from here — every kept rect is now a lie.
     rects.delete(container.firstElementChild as Element);
-    rerender(<Board controller={controllerFor(boardOf({ 13: 4, 8: 4 }))} />);
+    rerender(<Board controls={controlsFor(boardOf({ 13: 4, 8: 4 }))} />);
 
     expect(flights).toEqual([]);
   });
@@ -230,9 +230,9 @@ describe('checker flights', () => {
     // A pile already showing five draws no more checkers, so the sixth and seventh
     // land on the very same node — the case where one flight can inherit the
     // hidden state another one set, and put it back for good.
-    const { rerender } = render(<Board controller={controllerFor(boardOf({ 13: 5, 18: 5 }))} />);
-    rerender(<Board controller={controllerFor(boardOf({ 13: 4, 18: 6 }))} />);
-    rerender(<Board controller={controllerFor(boardOf({ 13: 3, 18: 7 }))} />);
+    const { rerender } = render(<Board controls={controlsFor(boardOf({ 13: 5, 18: 5 }))} />);
+    rerender(<Board controls={controlsFor(boardOf({ 13: 4, 18: 6 }))} />);
+    rerender(<Board controls={controlsFor(boardOf({ 13: 3, 18: 7 }))} />);
 
     // The second flight must have been handed a visible checker to stand in for.
     expect(flights[1].element.style.visibility).not.toBe('hidden');
@@ -242,8 +242,8 @@ describe('checker flights', () => {
 
   it('holds still for a player who asked for no motion', () => {
     setReducedMotion(true);
-    const { rerender } = render(<Board controller={controllerFor(boardOf({ 13: 5, 8: 3 }))} />);
-    rerender(<Board controller={controllerFor(boardOf({ 13: 4, 8: 4 }))} />);
+    const { rerender } = render(<Board controls={controlsFor(boardOf({ 13: 5, 8: 3 }))} />);
+    rerender(<Board controls={controlsFor(boardOf({ 13: 4, 8: 4 }))} />);
 
     expect(flights).toEqual([]);
     expect(hiddenPiles()).toEqual([]);

@@ -8,10 +8,8 @@ import {
   parseGameState,
   parseHostSnapshot,
 } from '@backgammon/runtime';
-import { allowedFor, type Action, type Allowed, type GameState, type Player } from '@backgammon/core';
-import { pendingNoPlay } from '@/lib/noPlay';
-import { useAutoRoll } from '@/useAutoRoll';
-import { useCheckerSelection } from '@/useCheckerSelection';
+import { allowedFor, type Action, type GameState, type Player } from '@backgammon/core';
+import { NOTHING_ALLOWED, type Seat } from '@/seat';
 import { useGameStats } from '@/useGameStats';
 import { createOnlineRoom, joinOnlineRoom } from './api';
 
@@ -19,38 +17,26 @@ const PING_INTERVAL_MS = 25_000;
 
 export type OnlineStatus = 'idle' | 'connecting' | 'lobby' | 'playing' | 'gameOver' | 'disconnected' | 'error';
 
+/**
+ * An online room from this device: the lobby, and — once the game has started
+ * and this seat has a colour and a board — the seat itself. Whether this device
+ * hosts is this hook's own business; the seat plays the same either way.
+ */
 export interface OnlineGame {
   status: OnlineStatus;
   error: string | null;
   session: RoomSession | null;
   room: RoomSummary | null;
-  myPlayer: Player | null;
-  // Board controller surface (mirrors the local game).
-  state: GameState | null;
-  selectableFroms: number[];
-  selectedFrom: number | null;
-  targets: number[];
-  // Lobby actions.
+  /**
+   * Null until there is both a board and a colour to play it as. Kept through a
+   * dropped connection, with nothing allowed, so the last board stays on screen.
+   */
+  seat: Seat | null;
   hostRoom: () => Promise<void>;
   joinRoom: (code: string) => Promise<void>;
   setReady: (playerName?: string) => void;
   start: () => void;
   leave: () => void;
-  // Game actions.
-  autoRoll: boolean;
-  setAutoRoll: (value: boolean) => void;
-  /** What our seat may do right now, as the referee rules it — every control reads this and nothing else. */
-  allowed: Allowed;
-  rollDice: () => void;
-  undo: () => void;
-  clickPoint: (index: number) => void;
-  playOnlyMove: (index: number) => void;
-  targetsFrom: (from: number) => number[];
-  selectFrom: (from: number | null) => void;
-  moveChecker: (from: number, to: number) => void;
-  clearSelection: () => void;
-  double: () => void;
-  respond: (accept: boolean) => void;
 }
 
 /**
@@ -71,9 +57,6 @@ const reportRefusal = (whose: string, action: Action, e: unknown) => {
   else console.error(`The host could not play ${whose} ${action.type}`, e);
 };
 
-/** Before a game, or with no colour yet: nothing is anybody's to do. */
-const NOTHING_ALLOWED: Allowed = { roll: false, double: false, undo: false, respond: false, moves: [] };
-
 export const useOnlineGame = (): OnlineGame => {
   const [status, setStatusState] = useState<OnlineStatus>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -81,7 +64,6 @@ export const useOnlineGame = (): OnlineGame => {
   const [room, setRoom] = useState<RoomSummary | null>(null);
   const [myPlayer, setMyPlayer] = useState<Player | null>(null);
   const [gameState, setGameState] = useState<GameState | null>(null);
-  const [autoRoll, setAutoRoll] = useState(false);
 
   const wsRef = useRef<WebSocket | null>(null);
   const hostRef = useRef<BackgammonHost | null>(null);
@@ -342,46 +324,11 @@ export const useOnlineGame = (): OnlineGame => {
     [connected, gameState, myPlayer],
   );
 
-  // The same selection the local game uses; only what playing a move *does*
-  // differs. A guest never applies anything itself — it relays the move and waits
-  // for the host's board to come back. An empty move list is what makes every
-  // part of the selection inert when it is not our move.
-  const selection = useCheckerSelection(allowed.moves, (move) =>
-    sendAction({ type: 'move', from: move.from, to: move.to, die: move.die }),
-  );
-
-  // One definition of "on roll", for the button, the guard and auto-roll alike —
-  // the button used to carry its own, which had already drifted from this one by
-  // leaving out the status. Closing over the boolean rather than over the state
-  // also keeps `rollDice` stable across the broadcasts that replace it without
-  // changing whose turn it is.
-  const mayRoll = allowed.roll;
-  const rollDice = useCallback(() => {
-    if (mayRoll) sendAction({ type: 'roll' });
-  }, [mayRoll, sendAction]);
-
-  // Held a beat longer when the opponent's roll went unplayed: it is drawn in
-  // the cell this roll's dice are about to take — see `useAutoRoll`.
-  useAutoRoll(autoRoll, mayRoll, rollDice, gameState ? pendingNoPlay(gameState) !== null : false);
-
-  const { clearSelection } = selection;
-  const mayUndo = allowed.undo;
-  const undo = useCallback(() => {
-    clearSelection();
-    if (mayUndo) sendAction({ type: 'undo' });
-  }, [clearSelection, mayUndo, sendAction]);
-
-  const mayDouble = allowed.double;
-  const double = useCallback(() => {
-    if (mayDouble) sendAction({ type: 'offerDouble' });
-  }, [mayDouble, sendAction]);
-
-  const mayRespond = allowed.respond;
-  const respond = useCallback(
-    (accept: boolean) => {
-      if (mayRespond) sendAction({ type: 'respondDouble', accept });
-    },
-    [mayRespond, sendAction],
+  // A guest never applies anything itself — it relays the action and waits for
+  // the host's board to come back.
+  const seat = useMemo<Seat | null>(
+    () => (gameState && myPlayer ? { state: gameState, you: myPlayer, allowed, submit: sendAction } : null),
+    [gameState, myPlayer, allowed, sendAction],
   );
 
   // Tidy up the socket on unmount.
@@ -394,25 +341,5 @@ export const useOnlineGame = (): OnlineGame => {
     [],
   );
 
-  return {
-    ...selection,
-    status,
-    error,
-    session,
-    room,
-    myPlayer,
-    state: gameState,
-    hostRoom,
-    joinRoom,
-    setReady,
-    start,
-    leave,
-    autoRoll,
-    setAutoRoll,
-    allowed,
-    rollDice,
-    undo,
-    double,
-    respond,
-  };
+  return { status, error, session, room, seat, hostRoom, joinRoom, setReady, start, leave };
 };

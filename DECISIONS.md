@@ -1469,14 +1469,36 @@ there is nothing to lose there and a little edge definition to gain.
   (rolling → moving → doubleOffered → gameOver) is already owned by `@backgammon/core`
   as pure transitions, so the web app drives it with a thin React hook instead of
   duplicating the machine in XState. Revisit if the online turn loop needs it.
-- **The two game modes share their chrome.** `TurnStatus` and `TurnControls` are
+- **The two game modes share their chrome, and play it from one seat.** `TurnStatus` and `TurnControls` are
   what the local and online panels have in common; both used to write the status
   string, the status bar and the roll/double/take/drop cluster out for
   themselves, which is exactly how they drifted — only the local one named the
   cube's owner, and only the local one spelled out the stake when a double was
-  offered to you, though neither is a local concern. What is genuinely different
-  is the wiring, and that is what the props are. The panels are the two hooks
-  and the pieces they hand to `GameLayout`, nothing else.
+  offered to you, though neither is a local concern. Sharing the components left
+  the wiring, which this entry used to call what was genuinely different, and
+  that is what the props were. The referee ended that: both hooks then held the
+  same `Allowed` record and sent the same `Action`s, yet each still built the
+  selection, auto-roll and four action callbacks on top, and each panel re-spelt
+  the result into thirteen `TurnControls` props and a ten-field board controller.
+  The copies had drifted again by then — online checked every callback against
+  the record, local left it to the referee.
+
+  A **seat** (`seat.ts`) is now the whole difference: the state, the player, what
+  the referee allows them, and `submit(action)`. `useLocalGame` hands the action
+  to the referee in a state updater; `useOnlineGame` has the host rule on it or
+  relays it there, and has no seat until there is both a board and a colour.
+  `useSeat` builds every control from a seat — the selection, auto-roll, the
+  callbacks, each checked against `allowed` once — and `Board` and
+  `TurnControls` take what it returns as one prop. What only one mode does stays
+  in its hook: the AI's beats, the saved game, which seat reports the stats.
+
+  It stops at the hook. A `SeatView` drawing the whole panel once was the next
+  step and was not taken: the panels still genuinely differ in the game-over
+  button that moves into the controls in fullscreen, the disconnected banner,
+  and which button leaves the game, and the four or five slots those would take
+  make an interface nearly as wide as the screen it hides. Only the hint, copied
+  word for word between them, became shared (`PlayHint`).
+
 - **Packages that ship in lockstep are declared once, pinned exactly.** vitest
   names `@vitest/coverage-v8` as a peer at its own exact version, and
   `typescript-eslint` depends on `@typescript-eslint/*` at its own exact version.
