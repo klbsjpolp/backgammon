@@ -246,6 +246,56 @@ describe('dragging a checker', () => {
     expect(controls.clickPoint).not.toHaveBeenCalled();
   });
 
+  describe('the click it swallows', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('lets the next real click through when the browser never sent one', () => {
+      // A cancelled gesture may produce no click at all, and the swallow must not
+      // then eat the player's next deliberate one.
+      const controls = controlsFor();
+      render(<Board controls={controls} />);
+      dragFrom(pointAt(5), 2);
+      fireEvent(window, pointerEvent('pointercancel', { clientX: 0, clientY: 0 }));
+      vi.advanceTimersByTime(50);
+      fireEvent.click(pointAt(5));
+
+      expect(controls.clickPoint).toHaveBeenCalledWith(5);
+    });
+
+    it('leaves nothing armed behind a board that goes away', () => {
+      // The swallow outlives the gesture by 50 ms. A board unmounted inside them
+      // left its timer running, and in a test run that timer fired after jsdom was
+      // torn down and failed the whole file on `window is not defined`.
+      const { unmount } = render(<Board controls={controlsFor()} />);
+      const at = dragFrom(pointAt(5), 2);
+      fireEvent(window, pointerEvent('pointerup', { clientX: at.x, clientY: at.y }));
+      unmount();
+
+      expect(vi.getTimerCount()).toBe(0);
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+      document.body.dispatchEvent(click);
+      expect(click.defaultPrevented).toBe(false);
+    });
+
+    it('stops waiting once it has swallowed the click', () => {
+      const controls = controlsFor();
+      render(<Board controls={controls} />);
+      const source = pointAt(5);
+      const at = dragFrom(source, 2);
+      fireEvent(window, pointerEvent('pointerup', { clientX: at.x, clientY: at.y }));
+      fireEvent.click(source);
+
+      expect(controls.clickPoint).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+
   it('gives the checker back on Escape', () => {
     const controls = controlsFor();
     render(<Board controls={controls} />);
