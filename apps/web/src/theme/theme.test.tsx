@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { App } from '@/App';
-import { THEME_STORAGE_KEY } from '@/theme/themes';
+import { sidesOf, THEME_STORAGE_KEY, type ThemeId } from '@/theme/themes';
 
 const trigger = () => screen.getByRole('button', { name: /^Thème : / });
 const openPicker = () => fireEvent.click(trigger());
@@ -131,5 +131,21 @@ describe('theme switcher', () => {
     expect(meta.getAttribute('content')).toBe('#080b16');
 
     meta.remove();
+  });
+});
+
+describe('side names', () => {
+  it('names the sides after the checkers each theme draws', () => {
+    expect(sidesOf('classic').white.many).toBe('blancs');
+    expect(sidesOf('carnival')).toEqual({
+      white: { one: 'rose', many: 'roses' },
+      black: { one: 'bleu', many: 'bleus' },
+    });
+  });
+
+  // A build can outlive a theme: an id from a newer or older release, handed in
+  // before storage filters it, must still produce a sentence rather than throw.
+  it('falls back to white and black for an id the catalogue does not hold', () => {
+    expect(sidesOf('retired' as ThemeId).black.one).toBe('noir');
   });
 });
