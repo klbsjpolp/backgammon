@@ -99,16 +99,25 @@ const gripOf = (press: DragPoint, checker: Rect): DragPoint => {
  * underneath — which is the point the drag started on, whose handler would undo
  * the selection the drag just made. Swallowed once, in the capture phase, before
  * it reaches any of them.
+ *
+ * Returns what takes it back, for a board that goes away before either the click
+ * or the deadline arrives.
  */
-const swallowNextClick = () => {
+const swallowNextClick = (): (() => void) => {
   const swallow = (event: MouseEvent) => {
+    window.clearTimeout(deadline);
     event.stopPropagation();
     event.preventDefault();
+  };
+  const disarm = () => {
+    window.clearTimeout(deadline);
+    window.removeEventListener('click', swallow, { capture: true });
   };
   window.addEventListener('click', swallow, { capture: true, once: true });
   // A gesture that was cancelled rather than released may produce no click at
   // all, and a listener left armed would eat the player's next real one.
-  window.setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 50);
+  const deadline = window.setTimeout(disarm, 50);
+  return disarm;
 };
 
 export const useCheckerDrag = (options: UseCheckerDragOptions): CheckerDragging => {
@@ -122,6 +131,12 @@ export const useCheckerDrag = (options: UseCheckerDragOptions): CheckerDragging 
   useEffect(() => {
     latest.current = options;
   });
+
+  // The swallow outlives the gesture by design, so it can outlive the board too:
+  // a page that unmounts in those 50 ms would leave a timer behind that reaches for
+  // a `window` which, in a test run whose jsdom has been torn down, is gone.
+  const disarmSwallow = useRef<(() => void) | null>(null);
+  useEffect(() => () => disarmSwallow.current?.(), []);
 
   const grab = useCallback((from: number, event: ReactPointerEvent<HTMLElement>) => {
     const { rootRef, you, selectableFroms, targetsFrom } = latest.current;
@@ -175,6 +190,11 @@ export const useCheckerDrag = (options: UseCheckerDragOptions): CheckerDragging 
 
     const over = (at: DragPoint) => resolveDropTarget(at, targets, root);
 
+    const armSwallow = () => {
+      disarmSwallow.current?.();
+      disarmSwallow.current = swallowNextClick();
+    };
+
     const onMove = (moved: PointerEvent) => {
       if (moved.pointerId !== pointerId) return;
       pointer = { x: moved.clientX, y: moved.clientY };
@@ -212,7 +232,7 @@ export const useCheckerDrag = (options: UseCheckerDragOptions): CheckerDragging 
       cleanup();
       setDrag(null);
       if (!started) return;
-      swallowNextClick();
+      armSwallow();
 
       const landed = over(at);
       const release: DragRelease = { pile, rect: releasedAt(at, grip, width, height) };
@@ -239,7 +259,7 @@ export const useCheckerDrag = (options: UseCheckerDragOptions): CheckerDragging 
       cleanup();
       setDrag(null);
       if (!started) return;
-      swallowNextClick();
+      armSwallow();
       latest.current.putBack({ pile, rect: releasedAt(pointer, grip, width, height) });
     }
 
