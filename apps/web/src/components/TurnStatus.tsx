@@ -1,6 +1,7 @@
 import { pipCount, type GameState, type Player } from '@backgammon/core';
 import { cn } from '@/lib/cn';
-import { capitalise, SIDE, WIN_KIND } from '@/lib/french';
+import { capitalise, sideInitial, WIN_KIND, type SideNames } from '@/lib/french';
+import { useSideNames } from '@/theme/context';
 
 /**
  * The line above the board, shared by both game modes.
@@ -18,11 +19,14 @@ interface TurnStatusProps {
   opponentLabel?: string;
 }
 
+/** The props, plus what the active theme calls each side. */
+type Described = TurnStatusProps & { sides: SideNames };
+
 /** The headline: who is on play, what they owe, or how the game ended. */
-const describeTurn = ({ state, you, opponentLabel }: TurnStatusProps): string => {
+const describeTurn = ({ state, you, opponentLabel, sides }: Described): string => {
   if (state.phase === 'gameOver' && state.result) {
     const { winner, kind, points, cubeValue } = state.result;
-    const subject = winner === you ? 'Vous gagnez' : `${capitalise(SIDE[winner])} gagne`;
+    const subject = winner === you ? 'Vous gagnez' : `${capitalise(sides[winner].one)} gagne`;
     // The cube is the difference between the win kind and the points, and once
     // the game is over nothing else on screen still shows it. A game played at
     // ×1 says nothing: naming a multiplier that never moved reads as if it had.
@@ -32,7 +36,7 @@ const describeTurn = ({ state, you, opponentLabel }: TurnStatusProps): string =>
 
   if (state.phase === 'doubleOffered' && state.doubleOfferedBy) {
     const isYours = state.doubleOfferedBy === you;
-    const offerer = isYours ? 'Vous' : (opponentLabel ?? capitalise(SIDE[state.doubleOfferedBy]));
+    const offerer = isYours ? 'Vous' : (opponentLabel ?? capitalise(sides[state.doubleOfferedBy].one));
     // Only the player being asked needs the stake spelled out — it is what they
     // are deciding about.
     const stake = isYours ? '' : ` — prenez à ×${state.cube.value * 2} ou refusez`;
@@ -41,7 +45,7 @@ const describeTurn = ({ state, you, opponentLabel }: TurnStatusProps): string =>
 
   const verb = state.phase === 'rolling' ? 'lancer' : 'jouer';
   const whose = state.turn === you ? ' (vous)' : opponentLabel ? ` (${opponentLabel})` : '';
-  return `${capitalise(SIDE[state.turn])} doit ${verb}${whose}`;
+  return `${capitalise(sides[state.turn].one)} doit ${verb}${whose}`;
 };
 
 /**
@@ -49,13 +53,13 @@ const describeTurn = ({ state, you, opponentLabel }: TurnStatusProps): string =>
  * this passes in silence: the turn flips back before the dice have been drawn,
  * and all the player sees is that it is suddenly not their move.
  */
-const describeNoPlay = ({ state, you, opponentLabel }: TurnStatusProps): string | null => {
+const describeNoPlay = ({ state, you, opponentLabel, sides }: Described): string | null => {
   if (!state.noPlay) return null;
   const { player, roll } = state.noPlay;
   // "Vous" takes its own conjugation, and there is no shorter way to say it
   // that stays a sentence.
   if (player === you) return `Vous avez fait ${roll[0]}-${roll[1]} et n'avez pas pu jouer`;
-  const subject = opponentLabel ?? capitalise(SIDE[player]);
+  const subject = opponentLabel ?? capitalise(sides[player].one);
   return `${subject} a fait ${roll[0]}-${roll[1]} et n'a pas pu jouer`;
 };
 
@@ -64,7 +68,7 @@ const describeNoPlay = ({ state, you, opponentLabel }: TurnStatusProps): string 
  * is where they are drawn and the board has nothing permanently on screen to
  * announce them from — `<Dice>` is unmounted entirely until a roll lands.
  */
-const describeAloud = (props: TurnStatusProps): string => {
+const describeAloud = (props: Described): string => {
   const { state } = props;
   const parts = [describeTurn(props)];
   if (state.phase === 'moving' && state.roll) {
@@ -90,13 +94,18 @@ const describeAloud = (props: TurnStatusProps): string => {
  * Polite: a turn changing is worth hearing, not worth cutting off whatever the
  * player is already being read.
  */
-export const TurnAnnouncer = (props: TurnStatusProps) => (
-  <span aria-live="polite" className="sr-only">
-    {describeAloud(props)}
-  </span>
-);
+export const TurnAnnouncer = (props: TurnStatusProps) => {
+  const sides = useSideNames();
+  return (
+    <span aria-live="polite" className="sr-only">
+      {describeAloud({ ...props, sides })}
+    </span>
+  );
+};
 
-export const TurnStatus = (props: TurnStatusProps) => {
+export const TurnStatus = (statusProps: TurnStatusProps) => {
+  const sides = useSideNames();
+  const props = { ...statusProps, sides };
   const { state } = props;
   const noPlay = describeNoPlay(props);
   const isOver = state.phase === 'gameOver';
@@ -158,9 +167,9 @@ export const TurnStatus = (props: TurnStatusProps) => {
         {!isOver && (
           <div className="truncate text-muted">
             videau ×{state.cube.value}
-            {state.cube.owner ? ` (${SIDE[state.cube.owner]})` : ''}
-            {noPlay ? ` · ${noPlay}` : ''} · pips B {pipCount(state.board, 'white')} / N{' '}
-            {pipCount(state.board, 'black')}
+            {state.cube.owner ? ` (${sides[state.cube.owner].one})` : ''}
+            {noPlay ? ` · ${noPlay}` : ''} · pips {sideInitial(sides.white)} {pipCount(state.board, 'white')} /{' '}
+            {sideInitial(sides.black)} {pipCount(state.board, 'black')}
           </div>
         )}
       </div>

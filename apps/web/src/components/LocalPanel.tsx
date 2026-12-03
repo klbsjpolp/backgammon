@@ -6,9 +6,9 @@ import { TurnControls } from '@/components/TurnControls';
 import { TurnAnnouncer, TurnStatus } from '@/components/TurnStatus';
 import { useFullscreenState } from '@/fullscreen';
 import { useHeaderSlot } from '@/headerSlot';
-import { SIDE_PLURAL } from '@/lib/french';
 import { useLocalGame } from '@/useLocalGame';
 import { cn } from '@/lib/cn';
+import { useSideNames } from '@/theme/context';
 
 interface LocalPanelProps {
   /**
@@ -28,6 +28,7 @@ interface LocalPanelProps {
 
 export const LocalPanel = ({ applyPendingUpdate, onHeaderActionChange }: LocalPanelProps = {}) => {
   const game = useLocalGame();
+  const sides = useSideNames();
   const { state } = game;
   const headerSlot = useHeaderSlot();
   const isOver = state.phase === 'gameOver';
@@ -91,7 +92,7 @@ export const LocalPanel = ({ applyPendingUpdate, onHeaderActionChange }: LocalPa
       <GameLayout
         hint={
           <>
-            Vous jouez les {SIDE_PLURAL[game.you]}. Faites glisser un pion là où il va, ou cliquez-le puis sa
+            Vous jouez les {sides[game.you].many}. Faites glisser un pion là où il va, ou cliquez-le puis sa
             destination.
             <ShortcutHint />
           </>

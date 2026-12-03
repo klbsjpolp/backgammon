@@ -662,6 +662,88 @@
   --die-shade: rgb(0 0 0 / 0.15);
 }
 
+/* --- Carnival: sun felt, coral and turquoise, pink against navy ---------- */
+[data-theme='carnival'] {
+  color-scheme: light;
+
+  --canvas: #fff6e3;
+  --fg: #2a1650;
+  --muted: #5f4b86;
+  --heading: #c0265e;
+  --surface: #ffedc7;
+  --surface-soft: #fff1d6;
+  --line: #f0c98a;
+
+  --accent: #d43a1f;
+  --accent-hover: #b02d15;
+  --accent-fg: #fff8f0;
+  --info: #0b6f8a;
+  --info-hover: #095a70;
+  --info-fg: #f0fbff;
+  --positive: #2b7a2f;
+  --positive-hover: #22632a;
+  --positive-fg: #f3fbf2;
+  --danger: #b3261e;
+  --danger-hover: #921d17;
+  --danger-fg: #fff5f3;
+  --neutral: #5f4b86;
+  --neutral-hover: #4b3a6e;
+  --neutral-fg: #fff8f0;
+  --disabled: #f3dfb8;
+  --disabled-fg: #6b5a8a;
+
+  --info-soft: #d6eef2;
+  --info-soft-fg: #0a3c4a;
+  --positive-soft: #dcefd8;
+  --positive-soft-fg: #1b4d1f;
+  --danger-soft: #f9d9d3;
+  --danger-soft-fg: #7a1a14;
+  --highlight-soft: #ffe0a8;
+
+  --board-frame: #3a1f73;
+  --felt: #ffe7a3;
+  --point-even: #ff9f82;
+  --point-odd: #6fd6c6;
+  --point-line: #c98a4a;
+  --point-label: #3a1f73;
+  --bar: #4b2a8c;
+  --bar-line: #2d1660;
+  --bar-label: #ffe7a3;
+  --tray: #3f2378;
+  --tray-line: #2d1660;
+  /*
+   * The one theme whose checkers are neither white nor black, which is why its
+   * sides are named "rose" and "bleu" in `themes.ts`. The pink is mid-toned —
+   * 2.0 / 2.3 against the points — so its dark rim draws the edge (7.59 /
+   * 8.72); the navy clears both points on its body alone (6.35 / 7.31) and its
+   * gold rim is ornament. The two bodies are 3.18 apart in lightness, so a
+   * player who cannot tell pink from blue still tells the sides apart.
+   */
+  --checker-light: #e8338a;
+  --checker-light-fg: #2a0a1c;
+  --checker-light-line: #4a0d2e;
+  --checker-dark: #1e2a78;
+  --checker-dark-fg: #fff6e3;
+  --checker-dark-line: #ffd166;
+
+  --pick: #ad2e27;
+  --pick-strong: #8f2420;
+  --move: #0b2a6e;
+
+  /* Texture: as Blossom, with the shadow taken toward the violet frame. */
+  --felt-warp: rgb(255 252 240 / 0.45);
+  --felt-weft: rgb(58 31 115 / 0.08);
+  --felt-vignette: rgb(58 31 115 / 0.12);
+  --wood-sheen: rgb(255 240 255 / 0.12);
+  --wood-grain: rgb(20 8 50 / 0.18);
+  --checker-sheen: rgb(255 255 255 / 0.3);
+  --checker-shade: rgb(42 22 80 / 0.2);
+  --checker-groove: rgb(42 22 80 / 0.14);
+  --checker-cast: rgb(58 31 115 / 0.28);
+  --die-sheen: rgb(255 255 255 / 0.35);
+  --die-shade: rgb(42 22 80 / 0.18);
+}
+
 /*
  * The utilities the markup actually uses: `bg-surface`, `text-muted`,
  * `ring-move`, `border-point-line`, … Nothing is emitted globally — `inline`

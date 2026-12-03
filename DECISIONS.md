@@ -1259,11 +1259,12 @@ floor on a screen that small and no reservation could buy the board anything bac
 
 ## Themes
 
-Seven themes ship. Four are dark: **Classic** (green felt and brass, the original
+Eight themes ship. Four are dark: **Classic** (green felt and brass, the original
 look), **Midnight** (indigo), **Casino** (burgundy felt, black lacquer) and **Slate**
-(neutral graphite). Three are light: **Parchment** (cream paper and a wooden board),
-**Blossom** (blush pink, cherry wood) and **Ink** (black on paper, for glare and
-e-ink). The choice is remembered in `localStorage` under `backgammon:theme`.
+(neutral graphite). Four are light: **Parchment** (cream paper and a wooden board),
+**Blossom** (blush pink, cherry wood), **Ink** (black on paper, for glare and
+e-ink) and **Carnival** (sun-yellow felt, coral and turquoise points, pink and navy
+checkers). The choice is remembered in `localStorage` under `backgammon:theme`.
 
 Everything hangs off one CSS layer, `apps/web/src/theme/themes.css`. Each theme is a
 single block of semantic variables — `--surface`, `--muted`, `--danger`, `--felt`,
@@ -1309,6 +1310,35 @@ before adding a theme:
   checker on a dark felt, is invisible without one, so the rim carries the 3:1 alone.
   Both dark themes needed their rims lifted for this — black checkers on a dark board
   were 2.66 and 1.35 against their points.
+
+### A side is named after the checkers on screen
+
+Every theme used to have white and black checkers, or something close enough —
+cream, ivory, burgundy-black — so the sides could be "blanc" and "noir" for good.
+Carnival broke that: its checkers are pink and navy, and a turn line reading "les
+blancs jouent" over a board with no white on it made the player translate on every
+turn. It was worse out loud. A screen-reader user following beside a sighted player
+heard a colour neither of them could see.
+
+The obvious fix was neutral names for every theme, "clair" and "foncé", which are
+what the variables are already called. That loses "blancs" and "noirs" on the seven
+themes where they are exactly right, to fix the one where they are not, and "les
+clairs jouent" is not how anyone talks about this game. So each entry in `themes.ts`
+carries its own `sides`, singular and plural spelled out because French plurals are
+not all an added s, and every sentence that names a side reads them from the active
+theme through `useSideNames`. The pip tags in the status line ("pips B / N") are the
+first letters, so they follow too.
+
+Carnival's sides are "rose" and "bleu", not "fuchsia" and "bleu nuit", which are
+what the checkers actually are. Both of those are invariable, so the turn line
+would read "les fuchsia jouent", and a two-word name does not fit the status line on
+a phone.
+
+What it costs: two players in one online game can call the same side by different
+names. A host on Carnival reads "les roses jouent" while a guest on Classic reads
+"les blancs jouent". That is the right way round: each screen names the checkers it
+draws, nothing crosses the wire, and the engine, the schemas and the glossary still
+say `white` and `black`. A theme names the colours; it never renames the player.
 
 ### Rings also have to be legible against each other
 
