@@ -8,7 +8,8 @@
  *
  * It starts its own Vite dev server, so nothing else needs to be running. Each
  * viewport is checked twice: on the opening screen, and after the first roll,
- * when the dice and the turn's controls are on the board.
+ * when the dice and the turn's controls are on the board. Before either, it
+ * checks the status-bar strip an installed app pins to the top.
  */
 import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
@@ -67,6 +68,82 @@ const measure = (page: Page): Promise<Measure> =>
     };
   });
 
+/**
+ * Checks `.status-bar-strip` (index.css) as a home-screen install would show it,
+ * and returns what is wrong with it, if anything.
+ *
+ * Chromium cannot be put in `display-mode: standalone`, from Playwright or over
+ * CDP, so this finds the shipped `@media (display-mode: standalone)` rule in the
+ * CSSOM and applies its body unconditionally — the real declarations, not a
+ * copy kept here. What it cannot check is the point of the strip: that iOS drops
+ * its status-bar blur for it. That still wants an installed app on a device.
+ */
+const checkStatusBarStrip = async (page: Page): Promise<string[]> => {
+  const readStrip = () =>
+    page.evaluate(() => {
+      const strip = document.querySelector<HTMLElement>('.status-bar-strip');
+      const board = document.querySelector<HTMLElement>('.board-point');
+      if (!strip || !board) return null;
+      const style = getComputedStyle(strip);
+      const rect = strip.getBoundingClientRect();
+      return {
+        display: style.display,
+        position: style.position,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+        pointerEvents: style.pointerEvents,
+        backgroundClip: style.backgroundClip,
+        backgroundColor: style.backgroundColor,
+        canvas: getComputedStyle(document.body).backgroundColor,
+        boardTop: board.getBoundingClientRect().top,
+      };
+    });
+
+  const tab = await readStrip();
+  if (!tab) return ['no .status-bar-strip in the page'];
+  const problems: string[] = [];
+  if (tab.display !== 'none') problems.push(`shows in a browser tab (display: ${tab.display})`);
+
+  // A stack rather than a recursive helper: tsx wraps a named inner function in
+  // `__name(…)`, which does not exist in the page the callback is sent to.
+  const standaloneCss = await page.evaluate(() => {
+    const found: string[] = [];
+    const pending = Array.from(document.styleSheets, (sheet) => sheet.cssRules);
+    for (let rules = pending.pop(); rules; rules = pending.pop()) {
+      for (const rule of Array.from(rules)) {
+        if (rule instanceof CSSMediaRule && rule.conditionText === '(display-mode: standalone)') {
+          if (rule.cssText.includes('.status-bar-strip')) found.push(...Array.from(rule.cssRules, (r) => r.cssText));
+        } else if ('cssRules' in rule) {
+          pending.push((rule as CSSGroupingRule).cssRules);
+        }
+      }
+    }
+    return found.join('\n');
+  });
+  if (!standaloneCss) return [...problems, 'no (display-mode: standalone) rule for .status-bar-strip'];
+  const tag = await page.addStyleTag({ content: standaloneCss });
+
+  const app = await readStrip();
+  await tag.evaluate((node: Element) => node.remove());
+  if (!app) return [...problems, 'the strip left the page'];
+  if (app.display !== 'block' || app.position !== 'fixed' || app.top !== 0) {
+    problems.push(`not pinned to the top (${app.display}, ${app.position}, top ${app.top})`);
+  }
+  if (app.width !== page.viewportSize()?.width || app.height !== 11) {
+    problems.push(`not an 11px strip across the screen (${app.width}×${app.height})`);
+  }
+  if (app.pointerEvents !== 'none') problems.push('takes pointer events, so it would swallow taps on the header');
+  // Clipped to text it does not have, so the page never shows it…
+  if (app.backgroundClip !== 'text') problems.push(`visible on the page (background-clip: ${app.backgroundClip})`);
+  // …while iOS still reads this colour for the bar.
+  if (app.backgroundColor !== app.canvas || app.backgroundColor === 'rgba(0, 0, 0, 0)') {
+    problems.push(`tints the bar ${app.backgroundColor}, not the canvas ${app.canvas}`);
+  }
+  if (app.boardTop !== tab.boardTop) problems.push(`moves the board (top ${tab.boardTop} → ${app.boardTop})`);
+  return problems;
+};
+
 const main = async (): Promise<void> => {
   const { values } = parseArgs({
     options: {
@@ -109,6 +186,12 @@ const main = async (): Promise<void> => {
       await page.goto(url);
       await page.locator('.board-point').first().waitFor();
 
+      const stripProblems = await checkStatusBarStrip(page);
+      if (stripProblems.length > 0) failures++;
+      console.info(
+        `${stripProblems.length > 0 ? '✗' : '✓'} ${v.name} status-bar strip: ${stripProblems.join('; ') || 'invisible, pinned, canvas-tinted, moves nothing'}`,
+      );
+
       const states: [string, () => Promise<void>][] = [
         ['start', async () => {}],
         // Exact, because "Lancer auto" is a checkbox label right beside it.
@@ -133,7 +216,9 @@ const main = async (): Promise<void> => {
     await server.close();
   }
   if (failures > 0) {
-    console.error(`${failures} layout(s) scroll; the page must fit the viewport exactly.`);
+    console.error(
+      `${failures} check(s) failed; the page must fit the viewport exactly, and the strip stay as described.`,
+    );
     process.exitCode = 1;
   }
 };

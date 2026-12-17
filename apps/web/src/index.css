@@ -25,37 +25,41 @@
 @custom-variant fullscreen (body[data-fullscreen] &);
 
 /*
- * The top of the page the layout keeps clear, which is more than the status bar.
+ * Installed to the home screen, iOS and iPadOS 26 and 27 draw a Liquid Glass
+ * edge effect under the status bar: a blur that runs roughly 38pt down the page
+ * and smears whatever sits there, so the header looked half-hidden under the
+ * bar. No meta tag or CSS property is meant to turn it off, and
+ * `env(safe-area-inset-top)` does not grow to cover it (it reads 0, since the
+ * default status bar style already starts the web view below the bar).
  *
- * Installed to the home screen, iOS and iPadOS 26 draw a Liquid Glass edge
- * effect under the status bar: a blur that runs roughly 38pt down from the
- * safe-area boundary and reflects whatever sits there, so the header looked
- * half-hidden under the bar and pulling the page down to reveal it only bounced
- * back. Nothing turns it off — no meta tag or CSS property, and
- * `env(safe-area-inset-top)` does not grow to cover it (it reads 0 here, since
- * the default status bar style already insets the web view). The one thing that
- * works is to put nothing with detail in that band: Jaipur, whose top 40pt are
- * flat LCARS blocks, shows no trace of it while every app with text up there
- * does. So an installed app pays 2.5rem of flat canvas at the top — Safari
- * draws no such effect and pays nothing.
+ * WebKit does drop it, and paints the bar flat, as soon as an opaque fixed
+ * element touches the top edge of the web view. This strip is that element.
+ * `background-clip: text` with no text keeps it invisible on the page while
+ * WebKit still samples its `background-color` for the bar, so the bar takes
+ * the canvas colour rather than white. It sits in `index.html`, outside React,
+ * so the theme the pre-paint script chose colours it from the first frame, and
+ * takes no pointer events, so the header under it still answers a tap. Safari
+ * tabs keep their own bar and get none of this.
  *
- * A landscape phone is exempt: iOS hides the status bar there, and it is the
- * layout with the least height to give.
+ * Found in the Skip-Bo app, where a clearance keyed on the inset's size went
+ * dark on iOS 27; it replaces the 2.5rem of flat canvas this page used to keep
+ * above the header for the same blur (DECISIONS.md, "Phone layout").
  */
-:root {
-  --top-clear: 0px;
-  --inset-top: calc(env(safe-area-inset-top) + var(--top-clear));
+.status-bar-strip {
+  display: none;
 }
 
 @media (display-mode: standalone) {
-  :root {
-    --top-clear: 2.5rem;
-  }
-}
-
-@media (display-mode: standalone) and (orientation: landscape) and (max-height: 640px) {
-  :root {
-    --top-clear: 0px;
+  .status-bar-strip {
+    display: block;
+    position: fixed;
+    inset: 0 0 auto;
+    height: 11px;
+    z-index: 2147483647;
+    pointer-events: none;
+    background-color: var(--canvas);
+    -webkit-background-clip: text;
+    background-clip: text;
   }
 }
 
@@ -108,13 +112,14 @@ body {
    * controls, the hint and the version line. It never showed, because a window
    * tall enough to be roomy usually has --pt pinned at its 2.5rem cap long before
    * the budget binds, which hid the difference; a roomy window between 641 and
-   * ~685px tall scrolled by it. The home-screen clearance below spends 40px of
-   * that same slack, and there it would have scrolled on an iPad.
+   * ~685px tall scrolled by it. It came to light when a 40px home-screen
+   * clearance, since replaced by `.status-bar-strip`, spent that slack and
+   * would have scrolled on an iPad.
    *
-   * Less the top clearance and the bottom inset the page pads for (see App and
-   * `--inset-top`), both zero in a browser tab.
+   * Less the safe-area insets the page pads for (see App), both zero in a
+   * browser tab.
    */
-  --avail-h: calc(100svh - 21.5rem - var(--inset-top) - env(safe-area-inset-bottom));
+  --avail-h: calc(100svh - 21.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   --pt: clamp(1rem, min(calc(var(--avail-w) / 16.4), calc(var(--avail-h) / 8.6)), 2.5rem);
   /*
    * The strip of felt between the two point rows, opened out of whatever height
@@ -632,7 +637,7 @@ body[data-drag-active] {
     /* One header row and the gaps around it — everything else was moved out of
        the column the board sits in. The insets are the status bar and the home
        indicator, which the page pads for and the board therefore cannot draw on. */
-    --avail-h: calc(100svh - 3.5rem - var(--inset-top) - env(safe-area-inset-bottom));
+    --avail-h: calc(100svh - 3.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   }
 }
 
@@ -684,8 +689,12 @@ body[data-drag-active] {
        (28px with its gap) and the reservation stopped carrying 16px of slack
        nobody had a use for. The gap under the controls is now the page's 8px
        padding and 4px of margin, from 360 to 430 wide; on an installed
-       iPhone Pro Max that took a point from 35 to 38px. */
-    --avail-w: calc(100svh - 11rem - var(--inset-top) - env(safe-area-inset-bottom));
+       iPhone Pro Max that took a point from 35 to 38px.
+
+       The Liquid Glass clearance has since gone for `.status-bar-strip`, which
+       handed an installed phone its 40px back through the inset term below
+       rather than through this 11rem. */
+    --avail-w: calc(100svh - 11rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     /* The page padding, and nothing else: with the dice up in the header row the
        turned board has the full width of the screen to be deep in. A narrow phone
        is the one that notices — this is what limits it, where a tall one is
@@ -727,7 +736,7 @@ body[data-drag-active] {
  * rows of page chrome under it did.
  */
 body[data-fullscreen] .board-fit {
-  --avail-h: calc(100svh - 5rem - var(--inset-top) - env(safe-area-inset-bottom));
+  --avail-h: calc(100svh - 5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   --pt: clamp(1rem, min(calc(var(--avail-w) / 16.4), calc(var(--avail-h) / 10.7)), 9rem);
 }
 
@@ -758,7 +767,7 @@ body[data-fullscreen] .board-frame {
  */
 @media (orientation: portrait) and (max-width: 640px) {
   body[data-fullscreen] .board-fit {
-    --avail-w: calc(100svh - 5rem - var(--inset-top) - env(safe-area-inset-bottom));
+    --avail-w: calc(100svh - 5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     --avail-h: calc(100vw - 2rem - env(safe-area-inset-left) - env(safe-area-inset-right));
     width: calc(var(--pt) * 8.32 + max(3.5rem, calc(var(--pt) * 2.1)) + 2px);
   }

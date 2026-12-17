@@ -882,18 +882,50 @@ iPad home-screen install the header seemed half under the status bar, and pullin
 the page down to reveal it only bounced back. Padding the top inset changed nothing,
 because the inset reads 0 there — the default status bar style already starts the
 web view below the bar. What the player saw is iOS 26's Liquid Glass edge effect,
-which blurs and reflects roughly the first 38pt of the page under the bar. Nothing
-turns it off, and the fixes going round for it (dropping `black-translucent`, which
-this page never set) do not touch it. The evidence for what does was the player's
-own home screen: of their installed games, the only one without the effect was
-Jaipur, whose top 40pt are flat LCARS colour blocks — the blur is there too, it just
-has nothing to smear. So an installed app keeps 2.5rem of flat canvas at the top
-(`--top-clear`, under `display-mode: standalone`), which Safari never pays for, and
-a landscape phone is exempt because iOS hides the status bar there.
+which blurs and reflects roughly the first 38pt of the page under the bar. No meta
+tag or property turns it off, and the fixes going round for it (dropping
+`black-translucent`, which this page never set) do not touch it. The evidence the
+page went on was the player's own home screen: of their installed games, the only
+one without the effect was Jaipur, whose top 40pt are flat LCARS colour blocks — the
+blur is there too, it just has nothing to smear. So an installed app kept 2.5rem of
+flat canvas at the top (`--top-clear`, under `display-mode: standalone`), which
+Safari never paid for, with a landscape phone exempt because iOS hides the status
+bar there. A strip pinned to the top has since replaced it; see below.
 
 Spending those 40px showed that the roomy layout's height budget had been 84px
 short all along — 16.25rem against a measured 21.5rem. The `--pt` cap had been
 hiding it on any window tall enough to matter.
+
+### The status bar's blur, turned off rather than dodged
+
+The 2.5rem above was a toll, not a fix: the blur was still there, drawn over empty
+canvas, and an installed portrait phone or iPad paid 40px of board for it in every
+game. The Skip-Bo app, installed on the same phones, went through the same
+clearance and three refinements of when to apply it — portrait only, then only
+when `safe-area-inset-top` was non-zero, then only past 34px — and each was a
+proxy that broke: an iPad keeps its bar in landscape, and on iOS 27 an installed
+app reports an inset of 0 while the bar still takes ~62pt, so the last switch
+never came on. What finally worked there is that WebKit drops the edge effect, and
+paints the bar in a flat colour, as soon as an opaque element with
+`position: fixed` touches the top edge of the web view. "Nothing turns it off"
+was true of every documented control and wrong about the page itself.
+
+So `index.html` carries an 11px `.status-bar-strip`, shown only under
+`display-mode: standalone`, painted in `--canvas` and clipped with
+`background-clip: text` to text it does not have: WebKit samples its colour for
+the bar, the page never shows it, and it takes no pointer events, so the header
+under it still answers a tap. It is outside React so the colour the pre-paint
+script chose is there from the first frame. It needs no device, orientation or
+inset detection, and the 40px go back to the checkers through
+`env(safe-area-inset-top)`, which every reservation now subtracts directly.
+
+What it costs is certainty. It rests on WebKit behaviour nobody documents, which
+the next iOS may change, and nothing here can prove it still works: Chromium cannot
+emulate `display-mode: standalone`, so `pnpm --filter @backgammon/web layout`
+applies the shipped rule by hand and checks only that the strip is invisible,
+pinned, canvas-coloured and moves nothing. Whether the blur is actually gone wants
+an installed app on a device, after any change to the strip and after each major
+iOS release. If it comes back, the clearance in the history above is the fallback.
 
 ### The hint goes in portrait too
 
