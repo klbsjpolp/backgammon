@@ -1,6 +1,7 @@
 # Backgammon
 
-A backgammon game played against the AI on one device, or online between two people, one of whom hosts it.
+A backgammon game played on one device, against the AI or between two people sharing it, or online between two people,
+one of whom hosts it.
 
 ## Language
 
@@ -15,13 +16,18 @@ _Avoid_: side, user, colour (when the participant is meant)
 The computer player in a local game.
 _Avoid_: bot, CPU, engine
 
+**Shared game**:
+A game between two people on one device, both playing from the same seat. On screen its mode is "Local".
+_Avoid_: hot seat, pass and play, local game (that one is against the AI)
+
 **Room**:
 An online game's meeting place on the relay: its code, its seats, and the game played in it. One device's room is
 that room as it takes part in it, from the lobby to the result.
 _Avoid_: lobby (only the waiting before a game), session, match
 
 **Seat**:
-Where a player plays from: the human's place at a local game, or a numbered place in an online room, each seat in
+Where a player plays from: the human's place at a local game, the one place two people
+take turns at in a shared game, or a numbered place in an online room, each seat in
 play being given a player. A seat sees the game as its player does, knows what that player may do, and acts for them.
 _Avoid_: slot, client, controller
 

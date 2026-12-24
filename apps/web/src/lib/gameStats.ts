@@ -19,7 +19,8 @@ import type { GameState, Player, WinKind } from '@backgammon/core';
 
 export const GAME_STATS_SCHEMA_VERSION = 1;
 
-export type GameStatsMode = 'local' | 'online';
+/** `local` is against the AI, `shared` two people on one device. */
+export type GameStatsMode = 'local' | 'shared' | 'online';
 
 /** Every checker borne off, or a double declined. */
 export type GameEndReason = 'borneOff' | 'doubleDropped';
@@ -94,7 +95,7 @@ export interface GameStatsTrackerOptions {
   /** Which colour the AI plays, or null when both are human. */
   aiPlayer: Player | null;
   onComplete: (record: GameStatsRecord) => void;
-  /** A recording to pick up where it left off (the saved local game). */
+  /** A recording to pick up where it left off (a saved game on this device). */
   restored?: OpenRecording | null;
   generateId?: () => string;
 }

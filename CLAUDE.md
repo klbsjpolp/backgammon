@@ -24,6 +24,7 @@ take, drop, respond); use those names in code and prose rather than their synony
 | colours, rings, texture                 | **Themes**                                                                                     |
 | screen readers, focus                   | **Accessibility**                                                                              |
 | service worker, offline, saved games    | **Installable, and offline**, **A game against the AI outlives the page**                      |
+| two people on one device                | **Two people, one seat**                                                                       |
 | UI wording                              | **The interface is French**                                                                    |
 | CI, releases, dependencies              | **Stack**, **Releasing under a branch ruleset**                                                |
 | something that looks missing            | **Deferred** — it may be left out on purpose                                                   |
@@ -143,7 +144,7 @@ Load the skill before changing what the rule covers; the one-liners are here so 
 - **One live region, always mounted.** `TurnAnnouncer` is the only one and sits beside `GameLayout`, not inside
   `TurnStatus`; anything that moves the status leaves it where it is. Points out of play are `aria-disabled` with
   `tabIndex={-1}`, never `disabled`.
-- **Both game modes play from one seat.** A `Seat` (state, player, `allowed`, `submit`) is all that differs between
+- **Every game mode plays from one seat.** A `Seat` (state, player, `allowed`, `submit`) is all that differs between
   them; `useSeat` builds every control from it, and `Board` and `TurnControls` take its controls as one prop. A
   control goes in `useSeat`, never in a game hook or a panel. A drag goes through the same selection (`selectFrom`,
   `moveChecker`), and its

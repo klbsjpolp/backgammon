@@ -3,7 +3,6 @@ import {
   allowedFor,
   createInitialState,
   nextAiAction,
-  playAction,
   type Action,
   type Allowed,
   type GameState,
@@ -11,6 +10,7 @@ import {
   type Rng,
 } from '@backgammon/core';
 import { NO_PLAY_HOLD_MS, pendingNoPlay } from '@/lib/noPlay';
+import { rule } from '@/lib/rule';
 import { loadSavedGame, saveGame } from '@/lib/savedGame';
 import type { Seat } from '@/seat';
 import { useGameStats } from '@/useGameStats';
@@ -28,12 +28,12 @@ const AI_DELAY_MS = 600;
 export const AI_MOVE_MS = 400;
 
 /**
- * A game against the AI on this device: the human's seat, and the one thing
- * only a local game can do. The AI's beats, the saved game and the stats are
- * this hook's own and never leave it.
+ * A game on this device, against the AI or between two people (`useSharedGame`):
+ * the seat it is played from, and the one thing only such a game can do. The AI's
+ * beats, the saved game and the stats are the hook's own and never leave it.
  */
 export interface LocalGame {
-  /** The human's seat — every control on screen is built from it by `useSeat`. */
+  /** The seat — every control on screen is built from it by `useSeat`. */
   seat: Seat;
   newGame: () => void;
 }
@@ -47,18 +47,6 @@ export interface LocalGameOptions {
   rng?: Rng;
   ai?: (state: GameState, player: Player) => Action | null;
 }
-
-/**
- * The state after `player`'s action, or the same state when the referee refuses
- * it. A refusal here is nothing to report: a control lit only when the record
- * allows its action, and an AI timer that fired on a board that has since moved
- * on, are the only things that send one — the second is exactly what the
- * referee is there to stop.
- */
-const rule = (s: GameState, player: Player, action: Action, rng: Rng): GameState => {
-  const ruling = playAction(s, player, action, rng);
-  return ruling.ok ? ruling.state : s;
-};
 
 /** How long the AI waits before what it may do now, or null when it may do nothing. */
 const aiPause = (ai: Allowed, noPlayToRead: boolean): number | null => {

@@ -1903,6 +1903,35 @@ exempt, since building a position is their point. The duel harness rolls and dou
 keeps playing whole checker turns with each side's own `applyAiTurn`, because B may be a build from before the
 referee existed.
 
+## Two people, one seat
+
+The game had an opponent on the far side of a network or none at all: two people at the same table had to open an
+online room each. The `Local` mode is a game between them on one device, and it is one seat rather than two. Two
+seats would have meant two sets of controls on a screen that has room for one, one of them always dead; instead `you`
+is whichever player has something to do — the one on turn, or the one a double was offered to — and `useSeat` builds
+the same controls it builds for everybody else.
+
+The board does not follow the seat. Drawing it from `you`'s side was already written, and is what a seat means
+online, but here it would have turned the board round at the end of every turn: thirty checkers changing places at
+the moment the last move is being read, and the flight of that move aimed at a point that is no longer there. So a
+seat marked `shared` is drawn from white's side throughout, the way a real board stays put between two people, and
+black enters from the far end of the bar and bears off into the far tray. What it costs is black's numbering: the
+points count white's way for both, which is the thing **Board orientation** set out to avoid. Numbers that change on
+every point every turn were the worse of the two. For the same reason nothing says "vous" about a player: the status
+names them.
+
+The controls are the part that could not simply change hands. They keep their places and change their meaning, which
+is safe while the next meaning belongs to somebody else's screen. Here it is live at once — the slot that said
+`Doubler` says `Refuser`, and a double tap on it offered a double and dropped it, ending the game in one gesture. The
+seat therefore allows nothing for the first 500ms after it changes player. That rest also keeps auto-roll going:
+its timer is set when rolling becomes possible, and with both players shut out on the bar it would have stayed
+possible from one to the next, so the timer would never have been set again.
+
+It is saved under its own key, so neither game on the device costs the other, and the mode is remembered with it: a
+reload that opened on the AI's board would have made the shared game look lost. Online is not reopened, since its
+room does not survive the reload. Finished games are reported as `shared`, a mode of their own, because counted as
+`local` they would have read as games people won against the AI.
+
 ## Deferred
 
 - Match play, Crawford rule, Jacoby rule.

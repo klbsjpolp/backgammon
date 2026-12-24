@@ -26,12 +26,13 @@ const ShortcutHint = () => (
   <span className="max-sm:hidden">&nbsp;Double-cliquez un pion qui n'a qu'un coup possible pour le jouer.</span>
 );
 
-/** How to play, for the `hint` slot: the same in both game modes, so written once. */
-export const PlayHint = ({ you }: { you: Player }) => {
+/** How to play, for the `hint` slot: the same in every game mode, so written once. `you` is null on a shared seat. */
+export const PlayHint = ({ you }: { you: Player | null }) => {
   const sides = useSideNames();
   return (
     <>
-      Vous jouez les {sides[you].many}. Faites glisser un pion là où il va, ou cliquez-le puis sa destination.
+      {you && `Vous jouez les ${sides[you].many}. `}Faites glisser un pion là où il va, ou cliquez-le puis sa
+      destination.
       <ShortcutHint />
     </>
   );
