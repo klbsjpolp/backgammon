@@ -94,11 +94,13 @@ playing on. Leave it empty for the normal, optional flow.
 ## Status
 
 Full rules (bar/hit/bearing off, the use-both-dice rule, doubling cube,
-gammon/backgammon scoring) with two modes:
+gammon/backgammon scoring) with three modes:
 
 - **Contre l'IA** — local play against a move-sequence-search, shot-aware bot that also
   turns the cube: it offers doubles inside the classic window and takes or drops on
   its own estimated win probability.
+- **Local** — two people on one device, with no network. The controls pass to whoever
+  has something to do; the board stays drawn from white's side.
 - **En ligne** — host-authoritative multiplayer over the shared realtime-infra relay
   (create/join a room by code). The board is drawn from each seat's point of view, so
   both colors see their home board bottom-right and bear off onto their own tray.
@@ -110,7 +112,7 @@ and remembered between visits.
 The interface is in French; this file and the code around it are not.
 
 The board is playable by keyboard and readable by a screen reader: points are numbered
-the way the player on that side counts them, they announce what is standing on them and
+the way the player on that side counts them (white's way for both in **Local**), they announce what is standing on them and
 what part they play in the move being made, and only the points actually in play sit in
 the tab order. Rolls and turn changes are announced through polite live regions.
 

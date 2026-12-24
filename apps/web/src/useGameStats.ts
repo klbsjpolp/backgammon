@@ -3,7 +3,7 @@ import type { GameState, Player } from '@backgammon/core';
 import { APP_VERSION } from '@/lib/appVersion';
 import { reportGameCompleted } from '@/lib/gameAnalytics';
 import { createGameStatsTracker, parseOpenRecording } from '@/lib/gameStats';
-import type { GameStatsMode, GameStatsRecord, GameStatsTracker, OpenRecording } from '@/lib/gameStats';
+import type { GameStatsMode, GameStatsTracker, OpenRecording } from '@/lib/gameStats';
 
 /** localStorage: the recording of the local game, saved alongside the game itself. */
 export const GAME_STATS_STORAGE_KEY = 'backgammon:local-game-stats';
@@ -53,17 +53,18 @@ interface UseGameStatsOptions {
  */
 export const useGameStats = (state: GameState | null, { mode, aiPlayer }: UseGameStatsOptions): void => {
   const storageKey = STORAGE_KEYS[mode];
-  const [record, setRecord] = useState<GameStatsRecord | null>(null);
 
-  // Created once; the callback only stores the record, and the report happens in
-  // an effect after commit — never inside a render or a state updater, which
-  // StrictMode runs twice.
+  // Created once. A game completes inside `observe`, which only the effect below
+  // calls — never a render or a state updater, which StrictMode runs twice — so the
+  // report can go out there and then. It has to: the effect goes on to drop the
+  // saved recording, and a report left for a later render was a game lost for good
+  // if the page went away in between.
   const [tracker] = useState<GameStatsTracker>(() =>
     createGameStatsTracker({
       appVersion: APP_VERSION,
       mode,
       aiPlayer,
-      onComplete: setRecord,
+      onComplete: reportGameCompleted,
       restored: storageKey ? loadRecording(storageKey) : null,
     }),
   );
@@ -74,10 +75,6 @@ export const useGameStats = (state: GameState | null, { mode, aiPlayer }: UseGam
     tracker.observe(state, now);
     if (storageKey) saveRecording(storageKey, tracker.checkpoint(now));
   }, [state, tracker, storageKey]);
-
-  useEffect(() => {
-    if (record) reportGameCompleted(record);
-  }, [record]);
 
   // A hidden tab in a game on one device is a game nobody is playing, so its time is
   // not counted. Online it says nothing: the opponent is still thinking.
@@ -95,6 +92,9 @@ export const useGameStats = (state: GameState | null, { mode, aiPlayer }: UseGam
     return () => {
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('pagehide', onPageHide);
+      // Switching modes takes the panel down without hiding the page, and the time
+      // since the last move was then on nobody's record.
+      saveRecording(storageKey, tracker.checkpoint(Date.now()));
     };
   }, [storageKey, tracker]);
 };

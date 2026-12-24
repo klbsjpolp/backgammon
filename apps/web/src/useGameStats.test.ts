@@ -44,6 +44,33 @@ describe('useGameStats', () => {
     expect(report).toHaveBeenCalledTimes(1);
   });
 
+  it('reports before it lets go of the saved recording', () => {
+    let savedAtReport: string | null = null;
+    report.mockImplementationOnce(() => {
+      savedAtReport = localStorage.getItem(GAME_STATS_STORAGE_KEY);
+    });
+    const { rerender } = renderHook(({ state }) => useGameStats(state, { mode: 'local', aiPlayer: 'black' }), {
+      initialProps: { state: opening as GameState },
+    });
+    rerender({ state: offered });
+    rerender({ state: dropped });
+    expect(savedAtReport).not.toBeNull();
+  });
+
+  it('counts the time spent thinking before the panel is taken down, and none after', () => {
+    vi.useFakeTimers();
+    try {
+      const { unmount } = renderHook(() => useGameStats(opening, { mode: 'shared', aiPlayer: null }));
+      vi.advanceTimersByTime(5000);
+      unmount();
+      vi.advanceTimersByTime(60_000);
+      renderHook(() => useGameStats(dropped, { mode: 'shared', aiPlayer: null }));
+      expect(report.mock.calls[0][0]).toMatchObject({ mode: 'shared', durationMs: 5000 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('reports nothing for a client handed no state (the online guest)', () => {
     renderHook(() => useGameStats(null, { mode: 'online', aiPlayer: null }));
     expect(report).not.toHaveBeenCalled();

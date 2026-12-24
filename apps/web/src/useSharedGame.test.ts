@@ -55,6 +55,19 @@ describe('useSharedGame', () => {
     expect(result.current.state.phase).toBe('doubleOffered');
   });
 
+  it('rests again when a reload lands in the middle of a handover', () => {
+    const first = renderHook(() => useSharedTable());
+    act(() => first.result.current.double());
+    first.unmount();
+
+    const { result } = renderHook(() => useSharedTable());
+    act(() => result.current.respond(false));
+    expect(result.current.state.phase).toBe('doubleOffered');
+    handOver();
+    act(() => result.current.respond(false));
+    expect(result.current.state.phase).toBe('gameOver');
+  });
+
   it('keeps rolling automatically when neither player can enter', () => {
     // Both on the bar against a closed board: every roll goes unplayed.
     const base = createInitialState('white');
@@ -66,9 +79,7 @@ describe('useSharedGame', () => {
     const { result } = renderHook(() => useSharedTable({ rng: riggedDice(6, 5) }));
     act(() => result.current.setAutoRoll(true));
     const rollers: unknown[] = [];
-    act(() => vi.advanceTimersByTime(NO_PLAY_HOLD_MS));
-    rollers.push(result.current.state.noPlay?.player);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       handOver();
       act(() => vi.advanceTimersByTime(NO_PLAY_HOLD_MS));
       rollers.push(result.current.state.noPlay?.player);

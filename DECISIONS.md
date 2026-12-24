@@ -1735,6 +1735,13 @@ game would survive it now, but a reload that fires by itself still takes the boa
 out from under a hand that is halfway through a move, so `deferUpdate` stays on in
 local play and the update still lands on the next deliberate start.
 
+That start has to be saved before the reload it sets off. `Nouvelle partie` used to
+hand over to the update and leave the new game to the reload, which was right while a
+reload always came up on a fresh board and wrong from the day the game was saved: the
+one just thrown away came back, and had to be thrown away again. It is written to
+storage in the tap itself rather than left to the effect that saves every other
+change, since nothing promises that effect a turn before the page goes.
+
 ## Taking a checker back
 
 A checker put down on the wrong point stayed there. The rules engine applied each

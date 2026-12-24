@@ -1,18 +1,29 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { createInitialState, OFF, type GameState } from '@backgammon/core';
 import { saveGame, SHARED_GAME_STORAGE_KEY } from '@/lib/savedGame';
+import { HANDOVER_MS } from '@/useSharedGame';
 import { SharedPanel } from './LocalPanel';
 
 const renderAt = (state: GameState) => {
   saveGame(state, SHARED_GAME_STORAGE_KEY);
-  return render(<SharedPanel />);
+  const view = render(<SharedPanel />);
+  // A restored game rests before anybody may play.
+  act(() => vi.advanceTimersByTime(HANDOVER_MS));
+  return view;
 };
 
 const shown = { ignore: '.sr-only' };
 const firstPoint = (root: HTMLElement) => root.querySelector('[data-point]')?.getAttribute('data-point');
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('SharedPanel', () => {
   it('names the player on turn and says "vous" to nobody', () => {

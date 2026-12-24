@@ -13,9 +13,9 @@ import { cn } from '@/lib/cn';
 
 interface LocalPanelProps {
   /**
-   * Applies a deployed update, if one is pending, instead of starting the new
-   * game — the reload comes up on a fresh game anyway. Returns true when it took
-   * over.
+   * Applies a deployed update, if one is pending. Returns true when a reload is
+   * under way, which comes back up on whatever game is saved — so the new one has
+   * to be started before this is asked.
    */
   applyPendingUpdate?: () => boolean;
   /**
@@ -70,8 +70,10 @@ const GameTable = ({ game, opponentLabel, applyPendingUpdate, onHeaderActionChan
   }, [isOver, onHeaderActionChange]);
 
   const startNewGame = () => {
-    if (applyPendingUpdate?.()) return;
+    // First, and not only when no update is waiting: the reload restores the saved
+    // game, and leaving this to it brought back the game just thrown away.
     game.newGame();
+    if (applyPendingUpdate?.()) return;
     // The menu otherwise lingers open over a game that already restarted.
     headerSlot?.closeMenu();
   };
