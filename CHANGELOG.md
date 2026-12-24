@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [1.13.0](https://github.com/klbsjpolp/backgammon/compare/v1.12.15...v1.13.0) (2026-12-24)
+
+### Features
+
+* **web:** let two people play each other on one device ([e60804b](https://github.com/klbsjpolp/backgammon/commit/e60804b70172cb334896eb5c14a078358a9a03df))
+
 ## [1.12.15](https://github.com/klbsjpolp/backgammon/compare/v1.12.14...v1.12.15) (2026-12-24)
 
 ## [1.12.14](https://github.com/klbsjpolp/backgammon/compare/v1.12.13...v1.12.14) (2026-12-24)
