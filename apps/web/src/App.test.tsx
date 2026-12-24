@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createInitialState } from '@backgammon/core';
 import { reloadApp } from '@/lib/reload';
 import { fetchRuntimeConfig } from '@/lib/runtimeConfig';
+import { SAVED_GAME_STORAGE_KEY, SHARED_GAME_STORAGE_KEY } from '@/lib/savedGame';
 import { App } from './App';
 
 vi.mock('@/lib/appVersion', () => ({ APP_VERSION: 'v1.2.3' }));
@@ -104,6 +106,30 @@ describe('App', () => {
     fireEvent.click(newGame);
     fireEvent.click(newGame);
     expect(reloadApp).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["Contre l'IA", 'Local'])('comes back from that update on a new game, not the old one: %s', async (mode) => {
+    fetchRuntimeConfigMock.mockResolvedValue({ appVersion: 'v1.3.0' });
+    const before = render(<App />);
+    await screen.findByTestId('update-banner');
+    fireEvent.click(screen.getByRole('button', { name: mode }));
+    fireEvent.click(screen.getByRole('button', { name: /^lancer$/i }));
+    await screen.findByText(/doit jouer/i, { ignore: '.sr-only' });
+
+    // What is in storage as the reload starts is what it will restore.
+    let saved: (string | null)[] = [];
+    const keys = [SAVED_GAME_STORAGE_KEY, SHARED_GAME_STORAGE_KEY];
+    vi.mocked(reloadApp).mockImplementationOnce(() => {
+      saved = keys.map((key) => localStorage.getItem(key));
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
+    const newGame = screen.getByRole('button', { name: /nouvelle partie/i });
+    fireEvent.click(newGame);
+    fireEvent.click(newGame);
+    before.unmount();
+
+    const key = mode === 'Local' ? 1 : 0;
+    expect(JSON.parse(saved[key] ?? 'null')).toEqual(createInitialState('white'));
   });
 
   it('blocks play below the supported version floor', async () => {

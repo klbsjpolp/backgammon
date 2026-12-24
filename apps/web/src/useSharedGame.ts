@@ -27,14 +27,15 @@ const playerToAct = (state: GameState): Player =>
  * change hands with it.
  */
 export const useSharedGame = ({ rng = Math.random }: { rng?: Rng } = {}): LocalGame => {
-  const [state, setState] = useState<GameState>(
-    () => loadSavedGame(SHARED_GAME_STORAGE_KEY) ?? createInitialState('white'),
-  );
+  const [restored] = useState(() => loadSavedGame(SHARED_GAME_STORAGE_KEY));
+  const [state, setState] = useState<GameState>(() => restored ?? createInitialState('white'));
   useEffect(() => saveGame(state, SHARED_GAME_STORAGE_KEY), [state]);
   useGameStats(state, { mode: 'shared', aiPlayer: null });
 
   const you = playerToAct(state);
-  const [settledOn, setSettledOn] = useState<Player>(you);
+  // A game picked back up rests first too: it may have been left in the middle of
+  // a handover, and a reload would otherwise have ended the rest early.
+  const [settledOn, setSettledOn] = useState<Player | null>(restored ? null : you);
   useEffect(() => {
     if (settledOn === you) return;
     const t = setTimeout(() => setSettledOn(you), HANDOVER_MS);
@@ -51,7 +52,12 @@ export const useSharedGame = ({ rng = Math.random }: { rng?: Rng } = {}): LocalG
   const submit = useCallback((action: Action) => setState((s) => rule(s, you, action, rng)), [you, rng]);
   const seat = useMemo<Seat>(() => ({ state, you, allowed, submit, shared: true }), [state, you, allowed, submit]);
 
-  const newGame = useCallback(() => setState(createInitialState('white')), []);
+  // Saved at once, for the reload an update may be about to make — see `useLocalGame`.
+  const newGame = useCallback(() => {
+    const fresh = createInitialState('white');
+    saveGame(fresh, SHARED_GAME_STORAGE_KEY);
+    setState(fresh);
+  }, []);
 
   return { seat, newGame };
 };

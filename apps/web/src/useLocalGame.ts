@@ -89,7 +89,13 @@ export const useLocalGame = ({ rng = Math.random, ai = nextAiAction }: LocalGame
 
   // A checker held in the game being replaced lets go by itself: the new one
   // opens with nothing to move — see `useCheckerSelection`.
-  const newGame = useCallback(() => setState(createInitialState(HUMAN)), []);
+  // Saved here as well as by the effect above, because an update may reload the
+  // page on this same tap, and what it restores has to be the new game.
+  const newGame = useCallback(() => {
+    const fresh = createInitialState(HUMAN);
+    saveGame(fresh);
+    setState(fresh);
+  }, []);
 
   const noPlayToRead = pendingNoPlay(state) !== null;
 
