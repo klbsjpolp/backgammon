@@ -60,6 +60,21 @@ describe('App', () => {
     expect(screen.getByLabelText('dés').textContent).toBe(dice);
   });
 
+  it('opens again on the game two people were sharing', async () => {
+    const first = render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Local' }));
+    fireEvent.click(screen.getByRole('button', { name: /^lancer$/i }));
+    expect(await screen.findByText('Blanc doit jouer', { ignore: '.sr-only' })).toBeDefined();
+    first.unmount();
+
+    render(<App />);
+    expect(screen.getByText('Blanc doit jouer', { ignore: '.sr-only' })).toBeDefined();
+
+    // The game against the AI is its own, untouched by the one just played.
+    fireEvent.click(screen.getByRole('button', { name: /^contre l'ia$/i }));
+    expect(screen.getByText('Blanc doit lancer (vous)', { ignore: '.sr-only' })).toBeDefined();
+  });
+
   it('shows the running version', () => {
     render(<App />);
     expect(screen.getByTestId('app-version').textContent).toBe('Version v1.2.3');

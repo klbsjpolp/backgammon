@@ -2,20 +2,21 @@ import { useCallback, useState } from 'react';
 import { UpdateBanner, UpdateRequiredOverlay, UpdatedNotice, VersionLine } from '@/components/AppUpdates';
 import { FullscreenButton } from '@/components/FullscreenButton';
 import { HeaderMenu } from '@/components/HeaderMenu';
-import { LocalPanel } from '@/components/LocalPanel';
+import { LocalPanel, SharedPanel } from '@/components/LocalPanel';
 import { OnlinePanel } from '@/components/OnlinePanel';
 import { ThemeSwitcher } from '@/components/ThemeSwitcher';
 import { FullscreenContext } from '@/fullscreen';
 import { HeaderSlotContext, type HeaderSlot } from '@/headerSlot';
 import { cn } from '@/lib/cn';
+import { loadMode, saveMode, type Mode } from '@/lib/savedMode';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 import { useAppUpdates } from '@/useAppUpdates';
 import { useFullscreen } from '@/useFullscreen';
 
-type Mode = 'local' | 'online';
+const MODE_LABEL: Record<Mode, string> = { local: "Contre l'IA", shared: 'Local', online: 'En ligne' };
 
 export const App = () => {
-  const [mode, setMode] = useState<Mode>('local');
+  const [mode, setMode] = useState<Mode>(loadMode);
   const [isOnlineBusy, setIsOnlineBusy] = useState(false);
   /*
    * Whether the online panel currently has something to abandon — a room to
@@ -32,7 +33,7 @@ export const App = () => {
    * result instead (see `LocalPanel`), and the menu has nothing left to open on.
    */
   const [hasLocalHeaderAction, setHasLocalHeaderAction] = useState(true);
-  const hasLeaveAction = mode === 'local' ? hasLocalHeaderAction : hasOnlineLeaveAction;
+  const hasLeaveAction = mode === 'online' ? hasOnlineLeaveAction : hasLocalHeaderAction;
   /*
    * The header hands the panels a slot for their abandon-the-game controls via
    * `HeaderMenu`, always in the same place — see `headerSlot.ts`.
@@ -52,7 +53,7 @@ export const App = () => {
   // under a hand halfway through a move; online only has something to lose once
   // a room is joined. Either way the update lands on the next deliberate start —
   // see `applyPendingUpdate`.
-  const updates = useAppUpdates({ deferUpdate: mode === 'local' || isOnlineBusy });
+  const updates = useAppUpdates({ deferUpdate: mode !== 'online' || isOnlineBusy });
   const { applyUpdate, isUpdateAvailable, isUpdateRequired } = updates;
 
   /**
@@ -173,11 +174,14 @@ export const App = () => {
               drawn in this row, before it has to ellipsise. */}
             <div className="flex shrink-0 items-center gap-2 max-sm:gap-1">
               <div className="inline-flex rounded-lg bg-surface p-1 text-sm">
-                {(['local', 'online'] as const).map((m) => (
+                {(['local', 'shared', 'online'] as const).map((m) => (
                   <button
                     key={m}
                     type="button"
-                    onClick={() => setMode(m)}
+                    onClick={() => {
+                      setMode(m);
+                      saveMode(m);
+                    }}
                     className={cn(
                       'touch-manipulation rounded-md px-4 py-1.5 font-semibold transition select-none',
                       'max-sm:px-2',
@@ -185,7 +189,7 @@ export const App = () => {
                       mode === m ? 'bg-accent text-accent-fg' : 'text-muted hover:text-fg',
                     )}
                   >
-                    {m === 'local' ? "Contre l'IA" : 'En ligne'}
+                    {MODE_LABEL[m]}
                   </button>
                 ))}
               </div>
@@ -230,6 +234,8 @@ export const App = () => {
           <HeaderSlotContext.Provider value={headerSlot}>
             {mode === 'local' ? (
               <LocalPanel applyPendingUpdate={applyPendingUpdate} onHeaderActionChange={setHasLocalHeaderAction} />
+            ) : mode === 'shared' ? (
+              <SharedPanel applyPendingUpdate={applyPendingUpdate} onHeaderActionChange={setHasLocalHeaderAction} />
             ) : (
               <OnlinePanel
                 applyPendingUpdate={applyPendingUpdate}

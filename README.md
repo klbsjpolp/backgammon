@@ -11,7 +11,7 @@ designed to reuse the shared multiplayer infrastructure in
 ```
 packages/backgammon-core      @backgammon/core     pure rules engine (board, dice, moves, cube, AI)
 packages/backgammon-runtime   @backgammon/runtime  host-authoritative runtime + action schema
-apps/web                      @backgammon/web      React + Vite + Tailwind board UI (local play vs AI)
+apps/web                      @backgammon/web      React + Vite + Tailwind board UI (vs AI, two on one device, or online)
 ```
 
 The runtime is host-authoritative and transport-agnostic, shaped to plug into
@@ -62,8 +62,8 @@ pnpm release           # bump, changelog, commit, tag locally
 ## Install it
 
 The app is a PWA: it can be installed to a home screen or a desktop, and once it
-has been opened a first time the board plays against the AI with no network at
-all. Online play still needs one, for obvious reasons.
+has been opened a first time the board plays against the AI, or between two people
+on the one device, with no network at all. Online play still needs one, for obvious reasons.
 
 ## Updates
 
@@ -144,7 +144,7 @@ See [DECISIONS.md](DECISIONS.md).
 Sentry is never initialised: nothing is sent, and the app runs the same.
 
 With it, Sentry receives the crashes the error screen catches and one `game.completed`
-event per finished game — local games, and online games from the host only, so each
+event per finished game — games on one device, and online games from the host only, so each
 game is counted once. Its tags (`game.mode`, `game.winner_kind`, `game.result_kind`,
 `game.end_reason`, `game.cube_value`, …) give the breakdown on the issue page; the
 `game.completed` span carries the duration, turns, hits and cube for the Trace Explorer.

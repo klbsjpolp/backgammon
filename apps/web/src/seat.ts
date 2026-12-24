@@ -13,8 +13,15 @@ import type { Action, Allowed, GameState, Player } from '@backgammon/core';
  */
 export interface Seat {
   state: GameState;
-  /** The player this seat plays; the board is drawn from their side. */
+  /** The player this seat plays; the board is drawn from their side, unless the seat is {@link shared}. */
   you: Player;
+  /**
+   * Two people play from this seat in turn, so `you` changes with the turn. What
+   * is on screen then speaks to neither in particular: the board stays drawn from
+   * white's side rather than turning round every turn, and sentences name a
+   * player where they would have said "vous".
+   */
+  shared?: boolean;
   /**
    * What `you` may do in `state`, as the referee rules it. The adapter may
    * narrow it — online allows nothing while the connection is down — but never

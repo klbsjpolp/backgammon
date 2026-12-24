@@ -32,6 +32,7 @@ export type BoardControls = Pick<
   SeatControls,
   | 'state'
   | 'you'
+  | 'shared'
   | 'selectableFroms'
   | 'selectedFrom'
   | 'targets'
@@ -368,14 +369,17 @@ const Tray = ({ label, owner, value, orientation, active, over, onClick }: TrayP
  * as an image rather than as a control: there is nothing to press here, doubling
  * is a button.
  */
-const Cube = ({ cube, you }: { cube: GameState['cube']; you: Player }) => {
-  const label = `videau ×${cube.value}${cube.owner ? `, à ${cube.owner === you ? 'vous' : 'l’adversaire'}` : ''}`;
+const Cube = ({ cube, near, shared }: { cube: GameState['cube']; near: Player; shared: boolean }) => {
+  const sides = useSideNames();
+  const owner =
+    cube.owner && (shared ? `aux ${sides[cube.owner].many}` : cube.owner === near ? 'à vous' : 'à l’adversaire');
+  const label = `videau ×${cube.value}${owner ? `, ${owner}` : ''}`;
   return (
     <div
       className={cn(
         'flex flex-1 items-center justify-center py-board-gutter',
-        cube.owner === you && 'items-end',
-        cube.owner && cube.owner !== you && 'items-start',
+        cube.owner === near && 'items-end',
+        cube.owner && cube.owner !== near && 'items-start',
       )}
     >
       <div
@@ -386,7 +390,7 @@ const Cube = ({ cube, you }: { cube: GameState['cube']; you: Player }) => {
         className={cn(
           'board-cube flex size-board-cube items-center justify-center rounded-sm ring-1',
           'bg-checker-light text-board-cube leading-none font-bold text-checker-light-fg ring-checker-light-line',
-          cube.owner && cube.owner !== you && 'rotate-180',
+          cube.owner && cube.owner !== near && 'rotate-180',
         )}
       >
         <span aria-hidden className="board-label">
@@ -398,15 +402,16 @@ const Cube = ({ cube, you }: { cube: GameState['cube']; you: Player }) => {
 };
 
 interface BarProps {
-  /** Signed count shown on the far side of the bar (the opponent's checkers). */
-  theirs: number;
-  theirsPile: PileId;
-  /** Signed count shown on the near side (this client's checkers). */
-  yours: number;
-  yoursPile: PileId;
+  /** The players at the far and near ends of the bar. */
+  far: Player;
+  near: Player;
+  counts: Record<Player, number>;
+  /** Whose checkers can be picked up — the near player's, except on a shared seat. */
+  you: Player;
+  shared: boolean;
   selectable: boolean;
   selected: boolean;
-  /** The checker on the free end of your side of the bar is the one being dragged. */
+  /** The checker on the free end of `you`'s side of the bar is the one being dragged. */
   lifted: boolean;
   onClick: () => void;
   onDoubleClick: () => void;
@@ -414,46 +419,53 @@ interface BarProps {
 }
 
 const Bar = ({
-  theirs,
-  theirsPile,
-  yours,
-  yoursPile,
+  far,
+  near,
+  counts,
+  you,
+  shared,
   selectable,
   selected,
   lifted,
   onClick,
   onDoubleClick,
   onPointerDown,
-}: BarProps) => (
-  <button
-    type="button"
-    onClick={onClick}
-    onDoubleClick={onDoubleClick}
-    onPointerDown={onPointerDown}
-    aria-label={
-      // Being on the bar decides the whole turn — nothing else may move until it
-      // is entered — so the count belongs in the name, not just in the pips.
-      `barre, ${Math.abs(yours)} de vos pions, ${Math.abs(theirs)} des siens` +
-      (selected ? ', vous tenez le pion à faire entrer' : selectable ? ', vous devez entrer depuis la barre' : '')
-    }
-    aria-pressed={selectable || selected ? selected : undefined}
-    aria-disabled={selectable || selected ? undefined : true}
-    tabIndex={selectable || selected ? undefined : -1}
-    // Nothing is ever moved *to* the bar — a hit puts the blot there without
-    // anyone aiming at it — so the bar is a zone with no index of its own.
-    data-drop-zone="none"
-    data-drag-source={selectable || selected ? '' : undefined}
-    className={cn(
-      'board-bar flex w-board-bar flex-col items-center justify-center gap-board-bar-gap self-stretch',
-      'rounded-md border border-bar-line bg-bar py-board-bar-pad',
-      (selectable || selected) && ['cursor-grab ring-2 ring-pick-strong', PRESSED],
-    )}
-  >
-    <Checkers count={theirs} pile={theirsPile} />
-    <span className="board-label text-board-label leading-none text-bar-label uppercase">barre</span>
-    <Checkers count={yours} pile={yoursPile} lifted={lifted} />
-  </button>
-);
+}: BarProps) => {
+  const sides = useSideNames();
+  const occupancy = shared
+    ? `pions ${sides[near].many} : ${counts[near]}, pions ${sides[far].many} : ${counts[far]}`
+    : `${counts[near]} de vos pions, ${counts[far]} des siens`;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      onDoubleClick={onDoubleClick}
+      onPointerDown={onPointerDown}
+      aria-label={
+        // Being on the bar decides the whole turn — nothing else may move until it
+        // is entered — so the count belongs in the name, not just in the pips.
+        `barre, ${occupancy}` +
+        (selected ? ', vous tenez le pion à faire entrer' : selectable ? ', vous devez entrer depuis la barre' : '')
+      }
+      aria-pressed={selectable || selected ? selected : undefined}
+      aria-disabled={selectable || selected ? undefined : true}
+      tabIndex={selectable || selected ? undefined : -1}
+      // Nothing is ever moved *to* the bar — a hit puts the blot there without
+      // anyone aiming at it — so the bar is a zone with no index of its own.
+      data-drop-zone="none"
+      data-drag-source={selectable || selected ? '' : undefined}
+      className={cn(
+        'board-bar flex w-board-bar flex-col items-center justify-center gap-board-bar-gap self-stretch',
+        'rounded-md border border-bar-line bg-bar py-board-bar-pad',
+        (selectable || selected) && ['cursor-grab ring-2 ring-pick-strong', PRESSED],
+      )}
+    >
+      <Checkers count={signedFor(far, counts[far])} pile={barPile(far)} lifted={lifted && you === far} />
+      <span className="board-label text-board-label leading-none text-bar-label uppercase">barre</span>
+      <Checkers count={signedFor(near, counts[near])} pile={barPile(near)} lifted={lifted && you === near} />
+    </button>
+  );
+};
 
 /** Where the outermost checker of every pile stands, as of this commit. */
 const measurePiles = (root: HTMLElement): Map<PileId, DOMRect> => {
@@ -732,11 +744,25 @@ const useLastThrow = (state: GameState): Throw | null => {
 
 export const Board = ({ controls }: { controls: BoardControls }) => {
   const sides = useSideNames();
-  const { state, you, selectableFroms, selectedFrom, targets, targetsFrom, selectFrom, moveChecker } = controls;
+  const {
+    state,
+    you,
+    shared = false,
+    selectableFroms,
+    selectedFrom,
+    targets,
+    targetsFrom,
+    selectFrom,
+    moveChecker,
+  } = controls;
   const band = useBoardBand();
   const board = state.board;
-  const them = opponent(you);
-  const { top, bottom } = rowsFor(you);
+  // Whose side the board is drawn from. A shared seat changes hands every turn
+  // and the board must not: turning it round would move all thirty checkers and
+  // renumber every point just as the last move is being read.
+  const near = shared ? 'white' : you;
+  const far = opponent(near);
+  const { top, bottom } = rowsFor(near);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const returnFlight = useReturnFlight(rootRef, board, you);
   const { drag, releaseRef, grab } = useCheckerDrag({
@@ -755,13 +781,13 @@ export const Board = ({ controls }: { controls: BoardControls }) => {
   const previous = useLastThrow(state);
   const live = state.roll && state.phase !== 'rolling';
   const roller = pendingNoPlay(state)?.player ?? (live ? state.turn : (previous?.player ?? state.turn));
-  const diceHalf = roller === you ? 'right' : 'left';
+  const diceHalf = roller === near ? 'right' : 'left';
 
   const renderPoint = (index: number, orientation: 'top' | 'bottom') => (
     <Point
       key={index}
       index={index}
-      number={pointNumber(you, index)}
+      number={pointNumber(near, index)}
       count={board.points[index]}
       orientation={orientation}
       selectable={selectableFroms.includes(index)}
@@ -775,6 +801,21 @@ export const Board = ({ controls }: { controls: BoardControls }) => {
         returnFlight.settle();
         grab(index, event);
       }}
+    />
+  );
+
+  // Only the tray of the player this seat plays is a destination.
+  const renderTray = (owner: Player, orientation: 'top' | 'bottom') => (
+    <Tray
+      label={`${sides[owner].many} sortis`}
+      owner={owner}
+      value={board.off[owner]}
+      orientation={orientation}
+      {...(owner === you && {
+        active: targets.includes(OFF),
+        over: drag?.over === OFF,
+        onClick: () => click(OFF),
+      })}
     />
   );
 
@@ -797,10 +838,11 @@ export const Board = ({ controls }: { controls: BoardControls }) => {
           </div>
 
           <Bar
-            theirs={signedFor(them, board.bar[them])}
-            theirsPile={barPile(them)}
-            yours={signedFor(you, board.bar[you])}
-            yoursPile={barPile(you)}
+            far={far}
+            near={near}
+            counts={board.bar}
+            you={you}
+            shared={shared}
             selectable={selectableFroms.includes(BAR)}
             selected={selectedFrom === BAR}
             lifted={drag?.from === BAR}
@@ -819,7 +861,8 @@ export const Board = ({ controls }: { controls: BoardControls }) => {
           </div>
 
           {/*
-           * The near tray is always this client's, so either color can bear off.
+           * The near tray is this client's, so either color can bear off; on a
+           * shared seat it is whichever tray belongs to the player on turn.
            *
            * The trays are hollows in one piece of furniture the board's full height,
            * framed the way the bar is. Two free-standing trays the size and grain of
@@ -827,17 +870,9 @@ export const Board = ({ controls }: { controls: BoardControls }) => {
            * said they were outside the game.
            */}
           <div className="board-bar flex w-board-tray flex-col items-stretch justify-between self-stretch rounded-md border border-bar-line bg-bar">
-            <Tray label={`${sides[them].many} sortis`} owner={them} value={board.off[them]} orientation="top" />
-            <Cube cube={state.cube} you={you} />
-            <Tray
-              label={`${sides[you].many} sortis`}
-              owner={you}
-              value={board.off[you]}
-              orientation="bottom"
-              active={targets.includes(OFF)}
-              over={drag?.over === OFF}
-              onClick={() => click(OFF)}
-            />
+            {renderTray(far, 'top')}
+            <Cube cube={state.cube} near={near} shared={shared} />
+            {renderTray(near, 'bottom')}
           </div>
         </div>
 

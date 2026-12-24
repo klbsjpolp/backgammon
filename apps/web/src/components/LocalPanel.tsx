@@ -6,8 +6,9 @@ import { TurnControls } from '@/components/TurnControls';
 import { TurnAnnouncer, TurnStatus } from '@/components/TurnStatus';
 import { useFullscreenState } from '@/fullscreen';
 import { useHeaderSlot } from '@/headerSlot';
-import { useLocalGame } from '@/useLocalGame';
+import { useLocalGame, type LocalGame } from '@/useLocalGame';
 import { useSeat } from '@/useSeat';
+import { useSharedGame } from '@/useSharedGame';
 import { cn } from '@/lib/cn';
 
 interface LocalPanelProps {
@@ -26,11 +27,24 @@ interface LocalPanelProps {
   onHeaderActionChange?: (hasAction: boolean) => void;
 }
 
-export const LocalPanel = ({ applyPendingUpdate, onHeaderActionChange }: LocalPanelProps = {}) => {
-  const game = useLocalGame();
+interface GameTableProps extends LocalPanelProps {
+  game: LocalGame;
+  opponentLabel?: string;
+}
+
+/** A game against the AI. */
+export const LocalPanel = (props: LocalPanelProps) => <GameTable {...props} game={useLocalGame()} opponentLabel="IA" />;
+
+/** A game between two people on this device. */
+export const SharedPanel = (props: LocalPanelProps) => <GameTable {...props} game={useSharedGame()} />;
+
+/** The table both are played at: they differ in who sits at it, and in nothing drawn here. */
+const GameTable = ({ game, opponentLabel, applyPendingUpdate, onHeaderActionChange }: GameTableProps) => {
   // A local game always has its seat, so the controls are never null here.
   const controls = useSeat(game.seat)!;
-  const { state, you } = controls;
+  const { state } = controls;
+  // Two people reading one sentence cannot both be "vous".
+  const you = controls.shared ? null : controls.you;
   const headerSlot = useHeaderSlot();
   const isOver = state.phase === 'gameOver';
   /*
@@ -89,7 +103,7 @@ export const LocalPanel = ({ applyPendingUpdate, onHeaderActionChange }: LocalPa
           rebuilt rather than relocated. The one region that speaks has to be
           mounted before what it announces changes, so it sits here where no
           layout can take it down. */}
-      <TurnAnnouncer state={state} you={you} opponentLabel="IA" />
+      <TurnAnnouncer state={state} you={you} opponentLabel={opponentLabel} />
       <GameLayout
         hint={<PlayHint you={you} />}
         status={
@@ -111,7 +125,7 @@ export const LocalPanel = ({ applyPendingUpdate, onHeaderActionChange }: LocalPa
            */
           <div className="flex w-full items-stretch gap-2 compact:flex-col compact:items-center">
             <div className="min-w-0 flex-1 compact:w-full">
-              <TurnStatus state={state} you={you} opponentLabel="IA" />
+              <TurnStatus state={state} you={you} opponentLabel={opponentLabel} />
             </div>
             {/* The result is the one message with nothing after it — no next roll,
                 no next double — so the action that follows it goes right beside it

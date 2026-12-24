@@ -13,8 +13,8 @@ import { useSideNames } from '@/theme/context';
  */
 interface TurnStatusProps {
   state: GameState;
-  /** The colour this client plays; "vous" in every sentence below. */
-  you: Player;
+  /** The colour this client plays; "vous" in every sentence below. Null when two people share it, and each is named. */
+  you: Player | null;
   /** What to call the other seat. `IA` locally; online it stays anonymous. */
   opponentLabel?: string;
 }

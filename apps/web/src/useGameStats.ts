@@ -7,20 +7,29 @@ import type { GameStatsMode, GameStatsRecord, GameStatsTracker, OpenRecording } 
 
 /** localStorage: the recording of the local game, saved alongside the game itself. */
 export const GAME_STATS_STORAGE_KEY = 'backgammon:local-game-stats';
+/** localStorage: the same, for the game between two people on this device. */
+export const SHARED_GAME_STATS_STORAGE_KEY = 'backgammon:shared-game-stats';
 
-const loadRecording = (): OpenRecording | null => {
+/** Where each mode keeps its recording; null for the one that keeps nothing. */
+const STORAGE_KEYS: Record<GameStatsMode, string | null> = {
+  local: GAME_STATS_STORAGE_KEY,
+  shared: SHARED_GAME_STATS_STORAGE_KEY,
+  online: null,
+};
+
+const loadRecording = (key: string): OpenRecording | null => {
   try {
-    const raw = localStorage.getItem(GAME_STATS_STORAGE_KEY);
+    const raw = localStorage.getItem(key);
     return raw === null ? null : parseOpenRecording(JSON.parse(raw));
   } catch {
     return null;
   }
 };
 
-const saveRecording = (recording: OpenRecording | null) => {
+const saveRecording = (key: string, recording: OpenRecording | null) => {
   try {
-    if (recording) localStorage.setItem(GAME_STATS_STORAGE_KEY, JSON.stringify(recording));
-    else localStorage.removeItem(GAME_STATS_STORAGE_KEY);
+    if (recording) localStorage.setItem(key, JSON.stringify(recording));
+    else localStorage.removeItem(key);
   } catch {
     // Storage unavailable: the game is still reported if it ends in this page.
   }
@@ -28,7 +37,7 @@ const saveRecording = (recording: OpenRecording | null) => {
 
 interface UseGameStatsOptions {
   mode: GameStatsMode;
-  /** The AI's colour in the local game; null online. */
+  /** The AI's colour in the local game; null when both players are people. */
   aiPlayer: Player | null;
 }
 
@@ -37,13 +46,13 @@ interface UseGameStatsOptions {
  * not the one to report: the online guest, since the host sees the same game and
  * one report per game is what makes the counts mean anything.
  *
- * The local game is restored on reload (see savedGame.ts), so its recording is
- * saved with it, on every change and when the page is hidden; otherwise the game
+ * A game on one device is restored on reload (see savedGame.ts), so its recording
+ * is saved with it, on every change and when the page is hidden; otherwise the game
  * iOS evicts in the background is the one that never reports. The online host
  * has nothing to resume — a reload loses its seat — so it keeps nothing.
  */
 export const useGameStats = (state: GameState | null, { mode, aiPlayer }: UseGameStatsOptions): void => {
-  const persist = mode === 'local';
+  const storageKey = STORAGE_KEYS[mode];
   const [record, setRecord] = useState<GameStatsRecord | null>(null);
 
   // Created once; the callback only stores the record, and the report happens in
@@ -55,7 +64,7 @@ export const useGameStats = (state: GameState | null, { mode, aiPlayer }: UseGam
       mode,
       aiPlayer,
       onComplete: setRecord,
-      restored: persist ? loadRecording() : null,
+      restored: storageKey ? loadRecording(storageKey) : null,
     }),
   );
 
@@ -63,21 +72,21 @@ export const useGameStats = (state: GameState | null, { mode, aiPlayer }: UseGam
     if (!state) return;
     const now = Date.now();
     tracker.observe(state, now);
-    if (persist) saveRecording(tracker.checkpoint(now));
-  }, [state, tracker, persist]);
+    if (storageKey) saveRecording(storageKey, tracker.checkpoint(now));
+  }, [state, tracker, storageKey]);
 
   useEffect(() => {
     if (record) reportGameCompleted(record);
   }, [record]);
 
-  // A hidden tab in the local game is a game nobody is playing, so its time is
+  // A hidden tab in a game on one device is a game nobody is playing, so its time is
   // not counted. Online it says nothing: the opponent is still thinking.
   useEffect(() => {
-    if (mode !== 'local') return;
+    if (!storageKey) return;
     const hide = (hidden: boolean) => {
       const now = Date.now();
       tracker.setHidden(hidden, now);
-      saveRecording(tracker.checkpoint(now));
+      saveRecording(storageKey, tracker.checkpoint(now));
     };
     const onVisibilityChange = () => hide(document.visibilityState === 'hidden');
     const onPageHide = () => hide(true);
@@ -87,5 +96,5 @@ export const useGameStats = (state: GameState | null, { mode, aiPlayer }: UseGam
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('pagehide', onPageHide);
     };
-  }, [mode, tracker]);
+  }, [storageKey, tracker]);
 };
