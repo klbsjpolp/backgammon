@@ -80,6 +80,8 @@ width of one point at each size and where it saved the screenshots; look at them
 looking right, and compare the point widths before and after your change. In a cloud session it finds the
 preinstalled Chromium on its own; locally, `pnpm --filter @backgammon/web exec playwright install chromium` once.
 
-It cannot emulate an installed app (`display-mode: standalone`, where `--top-clear` applies) or a notch's safe-area
-insets, so a change to either still wants a real device. Record anything you learned the hard way in `DECISIONS.md`
+It also applies the standalone rule for `.status-bar-strip` (the strip that clears iOS's status-bar blur on a
+home-screen install) and fails if the strip shows, moves the board or stops matching the canvas. It cannot emulate an
+installed app itself (`display-mode: standalone`) or a notch's safe-area insets, so whether iOS still drops its blur,
+and any change to the insets, still wants a real device. Record anything you learned the hard way in `DECISIONS.md`
 under "Phone layout".
