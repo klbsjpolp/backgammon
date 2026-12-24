@@ -1,7 +1,7 @@
 {
   "name": "backgammon-workspace",
   "private": true,
-  "version": "1.12.14",
+  "version": "1.12.15",
   "license": "GPL-3.0-only",
   "type": "module",
   "engines": {
