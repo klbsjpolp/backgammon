@@ -65,6 +65,18 @@ describe('the fullscreen layout', () => {
     expect(boardFit().contains(screen.getByText(/doit lancer/i, { ignore: '.sr-only' }))).toBe(true);
   });
 
+  it('lays the band out from the end the trays are not at', async () => {
+    render(<App />);
+    await enterFullscreen();
+    const band = () => boardFit().lastElementChild as HTMLElement;
+    expect(band().contains(screen.getByRole('button', { name: /^lancer$/i }))).toBe(true);
+    expect(band().classList.contains('justify-end')).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /horizontale/ }));
+    expect(band().classList.contains('justify-end')).toBe(true);
+  });
+
   it('leaves one row outside the board, with the version line on it', async () => {
     render(<App />);
 
