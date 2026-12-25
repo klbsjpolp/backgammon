@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { BAR, createInitialState, OFF, type GameState, type Player } from '@backgammon/core';
+import { BoardFlipContext } from '@/boardFlip';
 import { Board, type BoardControls } from './Board';
 
 /*
@@ -562,6 +563,22 @@ describe('the flight a drag leaves behind', () => {
     fireEvent.click(pointAt(2));
 
     expect(flyers).toHaveLength(2);
+    expect(flyers[0].isConnected).toBe(false);
+  });
+
+  it('lands a return still in the air when the board is turned round', () => {
+    const at = (x: boolean) => (
+      <BoardFlipContext.Provider value={{ flip: { x, y: false }, setFlip: () => {} }}>
+        <PlayableBoard />
+      </BoardFlipContext.Provider>
+    );
+    const { rerender } = render(at(false));
+    const aimed = dragFrom(pointAt(5), 11);
+    fireEvent(window, pointerEvent('pointerup', { clientX: aimed.x, clientY: aimed.y }));
+    fireEvent.click(document.body);
+    expect(flyers[0].isConnected).toBe(true);
+
+    rerender(at(true));
     expect(flyers[0].isConnected).toBe(false);
   });
 
