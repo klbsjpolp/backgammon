@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [1.13.1](https://github.com/klbsjpolp/backgammon/compare/v1.13.0...v1.13.1) (2026-12-25)
+
+### Bug Fixes
+
+* **web:** start the new game before the update reloads the page ([c9c749f](https://github.com/klbsjpolp/backgammon/commit/c9c749fcf31091614af7c5aaeed84ee01497bdcb))
+
 ## [1.13.0](https://github.com/klbsjpolp/backgammon/compare/v1.12.15...v1.13.0) (2026-12-24)
 
 ### Features
