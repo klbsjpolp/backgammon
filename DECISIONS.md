@@ -675,8 +675,10 @@ Three cases, all CSS-only (no resize observers, no JS breakpoints):
   the transform, so clicking is unaffected.
 - **Landscape phone** (`compact` variant: landscape and `≤640px` tall): the controls move
   into a column _beside_ the board instead of under it, where they used to sit below the
-  fold and under the thumb rest. The primary buttons are a two-up grid there so take/drop
-  and clear-selection still fit; the hint line is dropped.
+  fold and under the thumb rest. The primary buttons are one column there: they were a
+  two-up grid while take/drop and clear-selection were rows of their own, but the controls
+  have been three fixed slots since, and half a sidebar cut "Lancer auto" to "Lanc…" on an
+  iPhone 15 Pro Max. The hint line is dropped.
 - **Anything roomier**: unchanged — `--pt` caps at the original 40px.
 
 `--pt` is only ever as large as the room left over, so every fixed thing on the page is

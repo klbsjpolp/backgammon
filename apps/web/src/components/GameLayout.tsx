@@ -140,13 +140,20 @@ export const GameLayout = ({ status, board, controls, hint }: GameLayoutProps) =
 };
 
 /**
- * One group of buttons: a centred wrapping row in portrait, and a two-up grid in
- * the landscape sidebar — a single stack runs out of height as soon as take/drop
- * and clear-selection join roll and double.
+ * One group of buttons: a centred wrapping row in portrait, and one column in the
+ * landscape sidebar. It was a two-up grid there, from when take/drop and
+ * clear-selection were rows of their own and a single stack ran out of height; the
+ * three controls are three slots now, and half of an 11rem sidebar was too narrow
+ * for "Lancer auto", which read "Lanc…". Fullscreen keeps the two-up grid on a
+ * window that short, because the band it is drawn in has no height for three rows.
  */
 export const ControlRow = ({ className, children }: { className?: string; children: React.ReactNode }) => (
   <div
-    className={cn('flex flex-wrap items-center justify-center gap-2', 'compact:grid compact:grid-cols-2', className)}
+    className={cn(
+      'flex flex-wrap items-center justify-center gap-2',
+      'compact:grid compact:grid-cols-1 compact:fullscreen:grid-cols-2',
+      className,
+    )}
   >
     {children}
   </div>
@@ -211,7 +218,7 @@ export const Controls = ({ primary, danger }: { primary: React.ReactNode; danger
               in the second column and would draw a rule only as wide as its button. */}
             <div className="col-start-1 col-end-4 row-start-2 h-px w-full max-w-xs justify-self-center bg-line compact:row-start-2 compact:max-w-none" />
 
-            <ControlRow className="col-start-2 col-end-3 row-start-3 w-full compact:col-start-1 compact:col-end-4 compact:row-start-3 compact:grid-cols-1">
+            <ControlRow className="col-start-2 col-end-3 row-start-3 w-full compact:col-start-1 compact:col-end-4 compact:row-start-3">
               {danger}
             </ControlRow>
           </>

@@ -38,7 +38,7 @@ Before and after any such change, check **three** cases — they are CSS-only, n
   the worst fit for a portrait screen; rotating swaps the axes and buys ~50% larger points. `.board-label` turns the
   text back upright. Hit testing follows the transform, so clicks are unaffected.
 - **Landscape phone** (the `compact` custom variant: landscape and `≤640px` tall): controls move into a column beside
-  the board, primary buttons in a two-up grid, hint line dropped.
+  the board, primary buttons in one column, hint line dropped.
 - **Anything roomier**: unchanged, `--pt` caps at 2.5rem.
 
 ## Things already tried, that are the way they are on purpose

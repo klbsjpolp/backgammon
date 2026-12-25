@@ -36,6 +36,7 @@ const VIEWPORTS: Viewport[] = [
   { name: 'phone-portrait-440x956', width: 440, height: 956, mobile: true },
   { name: 'phone-landscape-568x320', width: 568, height: 320, mobile: true },
   { name: 'phone-landscape-844x390', width: 844, height: 390, mobile: true },
+  { name: 'phone-landscape-932x430', width: 932, height: 430, mobile: true },
   { name: 'tablet-portrait-820x1180', width: 820, height: 1180, mobile: true },
   { name: 'desktop-1440x900', width: 1440, height: 900, mobile: false },
 ];
