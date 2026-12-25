@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [1.14.0](https://github.com/klbsjpolp/backgammon/compare/v1.13.1...v1.14.0) (2026-12-25)
+
+### Features
+
+* **web:** let the board be turned round from the header menu ([859d4a4](https://github.com/klbsjpolp/backgammon/commit/859d4a46e774c79b1be36ea9bdcefc75dea4599b))
+* **web:** show which way the board flips with an arrow ([911c533](https://github.com/klbsjpolp/backgammon/commit/911c5330ba5e700883de0c241398e215ad68a9cf))
+
+### Bug Fixes
+
+* **web:** give auto-roll its own row beside a landscape board ([7f42aa5](https://github.com/klbsjpolp/backgammon/commit/7f42aa572c8b4d1aa8dcf18927a22fa671f91401))
+* **web:** land a returning checker when the board is turned round ([22229ae](https://github.com/klbsjpolp/backgammon/commit/22229ae800e21ff851456e48c1713b3c280d748c))
+
 ## [1.13.1](https://github.com/klbsjpolp/backgammon/compare/v1.13.0...v1.13.1) (2026-12-25)
 
 ### Bug Fixes
