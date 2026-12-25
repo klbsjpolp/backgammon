@@ -32,14 +32,14 @@ interface HeaderMenuProps {
  * row, where it used to go whenever there was no game to abandon.
  *
  * The panel is a plain labelled disclosure, not a `role="menu"` widget: two
- * checkboxes and at most one button, which Tab already walks.
+ * toggles and at most one action, which Tab already walks.
  */
 export const HeaderMenu = ({ onSlotChange }: HeaderMenuProps) => {
   const [node, setNode] = useState<HTMLElement | null>(null);
   const [panel, setPanel] = useState<HTMLElement | null>(null);
-  // The first option and not the first button, which is the one that throws the
-  // game away.
-  const { open, setOpen, triggerRef } = useDisclosure(panel, (el) => el.querySelector('input'));
+  // Opens on the first button, which has to stay one of the board's: the other one
+  // throws the game away.
+  const { open, setOpen, triggerRef } = useDisclosure(panel);
   const panelId = useId();
 
   /*

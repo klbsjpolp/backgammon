@@ -649,14 +649,19 @@ Bottom-right is a default and not a rule: real boards are set up with the home o
 side, and people read the one they learned on. The header menu has two options, one per
 direction, kept on the device and never sent: each player looks at their own board.
 
-**What is stored is the frame's axis, and the menu supplies the word.** A portrait phone
+**What is stored is the frame's axis, and the menu supplies the direction.** A portrait phone
 turns the frame a quarter turn, so what mirrors it left to right in landscape mirrors it top
 to bottom there. Each option does what it says on the screen being looked at, which means
-the two swap axes with the orientation. The alternative was to store the words, so that
-"horizontale" stayed ticked through a rotation; but then turning the phone would have
+the two swap axes with the orientation. The alternative was to store the direction, so
+that the same arrow stayed lit through a rotation; but then turning the phone would have
 rearranged the board instead of turning it, moving the home to another corner mid-game for a
-gesture that asked for nothing. The tick changes word instead. It is the one place JS reads
-the turned layout's media query, and only to name things.
+gesture that asked for nothing. The other arrow lights instead. It is the one place JS reads
+the turned layout's media query, and only to
+choose which arrow is which.
+
+They were two ticked lines at first, "Inverser à l'horizontale" and "Inverser à la verticale",
+which is a sentence each to describe a direction. One line says "Inverser" now and two arrows
+show which way; the sentences are still their spoken names.
 
 The trays and the cube go with the home they stand beside, and an owned cube and the checkers
 on the bar go to their owner's end. **The dice do not.** The half they land in says whose roll
