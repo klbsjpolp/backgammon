@@ -665,9 +665,14 @@ const useCheckerFlights = (
  *
  * A return still in the air is settled by anything that could move the checker
  * it is heading for: a new press (which may pick it straight back up, or play it
- * by tapping a destination) and any new board.
+ * by tapping a destination), any new board, and the board being turned round.
  */
-const useReturnFlight = (rootRef: RefObject<HTMLDivElement | null>, board: BoardState, you: Player) => {
+const useReturnFlight = (
+  rootRef: RefObject<HTMLDivElement | null>,
+  board: BoardState,
+  you: Player,
+  flip: BoardFlip,
+) => {
   const returning = useRef<StopFlight | null>(null);
 
   const settle = useCallback(() => {
@@ -690,7 +695,7 @@ const useReturnFlight = (rootRef: RefObject<HTMLDivElement | null>, board: Board
     [rootRef, settle, you],
   );
 
-  useLayoutEffect(() => settle, [board, settle]);
+  useLayoutEffect(() => settle, [board, flip, settle]);
 
   return { putBack, settle };
 };
@@ -798,7 +803,7 @@ export const Board = ({ controls }: { controls: BoardControls }) => {
   const { top, bottom } = rowsFor(near, flip);
   const topPlayer = flip.y ? near : far;
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const returnFlight = useReturnFlight(rootRef, board, you);
+  const returnFlight = useReturnFlight(rootRef, board, you, flip);
   const { drag, releaseRef, grab } = useCheckerDrag({
     rootRef,
     you,
