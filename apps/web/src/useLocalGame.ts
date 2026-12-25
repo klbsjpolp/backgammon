@@ -11,9 +11,10 @@ import {
 } from '@backgammon/core';
 import { NO_PLAY_HOLD_MS, pendingNoPlay } from '@/lib/noPlay';
 import { rule } from '@/lib/rule';
-import { loadSavedGame, saveGame } from '@/lib/savedGame';
+import { loadSavedGame, SAVED_GAME_STORAGE_KEY } from '@/lib/savedGame';
 import type { Seat } from '@/seat';
 import { useGameStats } from '@/useGameStats';
+import { useSavedGame } from '@/useSavedGame';
 
 const HUMAN: Player = 'white';
 const AI: Player = 'black';
@@ -76,7 +77,7 @@ export const useLocalGame = ({ rng = Math.random, ai = nextAiAction }: LocalGame
    * The selection is not saved. A checker in hand is half a gesture, and
    * restoring it would hand back a ring with no pointer behind it.
    */
-  useEffect(() => saveGame(state), [state]);
+  const saveNewGame = useSavedGame(state, SAVED_GAME_STORAGE_KEY);
   useGameStats(state, { mode: 'local', aiPlayer: AI });
 
   const allowed = useMemo(() => allowedFor(state, HUMAN), [state]);
@@ -89,13 +90,13 @@ export const useLocalGame = ({ rng = Math.random, ai = nextAiAction }: LocalGame
 
   // A checker held in the game being replaced lets go by itself: the new one
   // opens with nothing to move — see `useCheckerSelection`.
-  // Saved here as well as by the effect above, because an update may reload the
-  // page on this same tap, and what it restores has to be the new game.
+  // Saved here as well as on every change, because an update may reload the page
+  // on this same tap, and what it restores has to be the new game — see `useSavedGame`.
   const newGame = useCallback(() => {
     const fresh = createInitialState(HUMAN);
-    saveGame(fresh);
+    saveNewGame(fresh);
     setState(fresh);
-  }, []);
+  }, [saveNewGame]);
 
   const noPlayToRead = pendingNoPlay(state) !== null;
 

@@ -1781,6 +1781,21 @@ one just thrown away came back, and had to be thrown away again. It is written t
 storage in the tap itself rather than left to the effect that saves every other
 change, since nothing promises that effect a turn before the page goes.
 
+That early write is also the one that replaces a game the player cannot see. The
+key is shared by every tab of the profile, and a tab left open in the same mode can
+be showing a game another one has since played on and closed; `Recommencer ?` there
+was confirmed about the stale board, and writing the opening over the newer one lost
+progress nobody had been asked about. So the early save only replaces a game this
+tab wrote, or found when it opened (`useSavedGame`), and otherwise leaves the reload
+to come back on the other tab's game — one more tap, if throwing it away was meant.
+Keeping two tabs in step through the `storage` event would settle this at the root,
+and every other write too, which still goes to whichever tab played last; it was
+left out as more machinery than two tabs of one board game are worth. The stats
+recording has the same race on the writes that do not follow a move — the page
+hiding, the panel going away — and there a stale one came back beside the other
+tab's finished board and reported the game twice, so those only refresh the stored
+recording when it is still this tab's.
+
 ## Taking a checker back
 
 A checker put down on the wrong point stayed there. The rules engine applied each
