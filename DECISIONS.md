@@ -643,6 +643,31 @@ real board works. What was drawn before was the engine's array index (0..23, alw
 white's direction): no backgammon board has a 0-point, and for black every number was
 counting the wrong way.
 
+### Turned round on request
+
+Bottom-right is a default and not a rule: real boards are set up with the home on either
+side, and people read the one they learned on. The header menu has two options, one per
+direction, kept on the device and never sent: each player looks at their own board.
+
+**What is stored is the frame's axis, and the menu supplies the word.** A portrait phone
+turns the frame a quarter turn, so what mirrors it left to right in landscape mirrors it top
+to bottom there. Each option does what it says on the screen being looked at, which means
+the two swap axes with the orientation. The alternative was to store the words, so that
+"horizontale" stayed ticked through a rotation; but then turning the phone would have
+rearranged the board instead of turning it, moving the home to another corner mid-game for a
+gesture that asked for nothing. The tick changes word instead. It is the one place JS reads
+the turned layout's media query, and only to name things.
+
+The trays and the cube go with the home they stand beside, and an owned cube and the checkers
+on the bar go to their owner's end. **The dice do not.** The half they land in says whose roll
+it is, by where the players sit, and flipping the board moves nobody.
+
+The points are written in the flipped order rather than mirrored in CSS, which would have
+printed the numbers backwards and left the reading order behind. It also moves every pile
+while the frame stands still, which is the one thing the flights check before trusting
+last turn's measurements, so a flip has to be measured in its own right or the next checker
+leaves from where its point used to be.
+
 ## Phone layout
 
 The board used to be drawn at a fixed pixel size (40px points), which overflowed any
@@ -1020,6 +1045,13 @@ on a portrait phone that is 40px, under the 44px every other control keeps, beca
 pixels would have moved the board just the same. The landscape sidebar keeps the stack: it is
 ~156px wide, already gives the result three lines, and a sidebar growing downwards moves
 nothing.
+
+**The trigger is permanent now.** Its last argument for leaving was that a menu must not open
+on nothing, and with the board's two options in it (see **Turned round on request**) it never
+does: they are wanted after a game as much as during one. `hasAction` and the two callbacks
+that fed it from the panels are gone, and the empty half of the menu simply is not drawn.
+Opening it focuses the first option, not the first button, which is the one that throws the
+game away.
 
 ## Full screen
 

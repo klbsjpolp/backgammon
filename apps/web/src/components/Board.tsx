@@ -19,6 +19,7 @@ import { barPile, describeMotions, offPile, pointPile, type PileId } from '@/lib
 import { outerChecker } from '@/lib/checkerStack';
 import { centreOf, flyChecker, FLIGHT_MS, HIT_DELAY_MS, HIT_FLIGHT_MS, type StopFlight } from '@/lib/checkerFlight';
 import { useBoardBand } from '@/boardBand';
+import { useBoardFlip, type BoardFlip } from '@/boardFlip';
 import { Dice, type Throw } from '@/components/Dice';
 import { pendingNoPlay } from '@/lib/noPlay';
 import { useCheckerDrag, type CheckerDrag, type DragRelease } from '@/useCheckerDrag';
@@ -48,11 +49,21 @@ export type BoardControls = Pick<
 const TOP_ROW = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
 const BOTTOM_ROW = [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0];
 
-/** Black's view is white's mirrored across the middle, so home is bottom-right for both. */
-const rowsFor = (you: Player): { top: number[]; bottom: number[] } =>
-  you === 'white'
-    ? { top: TOP_ROW, bottom: BOTTOM_ROW }
-    : { top: TOP_ROW.map((i) => 23 - i), bottom: BOTTOM_ROW.map((i) => 23 - i) };
+/**
+ * Black's view is white's mirrored across the middle, so home is bottom-right for
+ * both — until the player asks for the board the other way round. The flip is made
+ * here, in the order the points are written, and not with a CSS mirror: the numbers
+ * and the cube would come out backwards, and the reading order would no longer be
+ * the one on screen.
+ */
+const rowsFor = (you: Player, flip: BoardFlip): { top: number[]; bottom: number[] } => {
+  const arrange = (row: number[]) => {
+    const seen = you === 'white' ? row : row.map((i) => 23 - i);
+    return flip.x ? [...seen].reverse() : seen;
+  };
+  const [far, near] = [arrange(TOP_ROW), arrange(BOTTOM_ROW)];
+  return flip.y ? { top: near, bottom: far } : { top: far, bottom: near };
+};
 
 /** Signed checker count (as {@link Checkers} wants it) for one player's off-board pile. */
 const signedFor = (player: Player, count: number): number => (player === 'white' ? count : -count);
@@ -369,7 +380,18 @@ const Tray = ({ label, owner, value, orientation, active, over, onClick }: TrayP
  * as an image rather than as a control: there is nothing to press here, doubling
  * is a button.
  */
-const Cube = ({ cube, near, shared }: { cube: GameState['cube']; near: Player; shared: boolean }) => {
+const Cube = ({
+  cube,
+  near,
+  top,
+  shared,
+}: {
+  cube: GameState['cube'];
+  near: Player;
+  /** Whose tray is at the top of the column, which is the end their cube goes to. */
+  top: Player;
+  shared: boolean;
+}) => {
   const sides = useSideNames();
   const owner =
     cube.owner && (shared ? `aux ${sides[cube.owner].many}` : cube.owner === near ? 'à vous' : 'à l’adversaire');
@@ -378,8 +400,7 @@ const Cube = ({ cube, near, shared }: { cube: GameState['cube']; near: Player; s
     <div
       className={cn(
         'flex flex-1 items-center justify-center py-board-gutter',
-        cube.owner === near && 'items-end',
-        cube.owner && cube.owner !== near && 'items-start',
+        cube.owner && (cube.owner === top ? 'items-start' : 'items-end'),
       )}
     >
       <div
@@ -405,6 +426,8 @@ interface BarProps {
   /** The players at the far and near ends of the bar. */
   far: Player;
   near: Player;
+  /** Whose checkers stand in the upper half of the bar: the far player's, unless the rows are flipped. */
+  top: Player;
   counts: Record<Player, number>;
   /** Whose checkers can be picked up — the near player's, except on a shared seat. */
   you: Player;
@@ -421,6 +444,7 @@ interface BarProps {
 const Bar = ({
   far,
   near,
+  top,
   counts,
   you,
   shared,
@@ -432,6 +456,9 @@ const Bar = ({
   onPointerDown,
 }: BarProps) => {
   const sides = useSideNames();
+  const renderSide = (player: Player) => (
+    <Checkers count={signedFor(player, counts[player])} pile={barPile(player)} lifted={lifted && you === player} />
+  );
   const occupancy = shared
     ? `pions ${sides[near].many} : ${counts[near]}, pions ${sides[far].many} : ${counts[far]}`
     : `${counts[near]} de vos pions, ${counts[far]} des siens`;
@@ -460,9 +487,9 @@ const Bar = ({
         (selectable || selected) && ['cursor-grab ring-2 ring-pick-strong', PRESSED],
       )}
     >
-      <Checkers count={signedFor(far, counts[far])} pile={barPile(far)} lifted={lifted && you === far} />
+      {renderSide(top)}
       <span className="board-label text-board-label leading-none text-bar-label uppercase">barre</span>
-      <Checkers count={signedFor(near, counts[near])} pile={barPile(near)} lifted={lifted && you === near} />
+      {renderSide(opponent(top))}
     </button>
   );
 };
@@ -567,6 +594,7 @@ const useCheckerFlights = (
   rootRef: RefObject<HTMLDivElement | null>,
   board: BoardState,
   releaseRef: RefObject<DragRelease | null>,
+  flip: BoardFlip,
 ) => {
   const previous = useRef<{ board: BoardState; tops: Map<PileId, DOMRect>; frame: DOMRect } | null>(null);
 
@@ -618,9 +646,12 @@ const useCheckerFlights = (
     // this one runs immediately after and reads the DOM it leaves behind.
     return () => flying.forEach((stop) => stop());
     // `releaseRef` and `rootRef` are refs, and re-running this for anything but a new
-    // board is what would fly a move twice.
+    // board is what would fly a move twice. A flip is the exception: it leaves the
+    // frame where it was and moves every pile inside it, so without a fresh
+    // measurement the next checker would leave from where its point used to be. The
+    // board is the same one on both sides of it, so it has no motion to fly.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [board]);
+  }, [board, flip]);
 };
 
 /**
@@ -702,7 +733,8 @@ const useBoardClicks = (controls: BoardControls, board: BoardState) => {
  * The dice, on the felt of one half of the board. A player throws into the table
  * on their right: from this side of the board that is the right half for you and
  * the left half for the player across from you, so which half the dice land in
- * says whose roll it is before any text does.
+ * says whose roll it is before any text does. That is about where the players sit,
+ * which a flipped board does not change, so the dice stay on their side of it.
  *
  * Centred on the band between the point rows, which opens wherever the screen
  * has height the board would not otherwise use (`--board-band` in `index.css`).
@@ -762,7 +794,9 @@ export const Board = ({ controls }: { controls: BoardControls }) => {
   // renumber every point just as the last move is being read.
   const near = shared ? 'white' : you;
   const far = opponent(near);
-  const { top, bottom } = rowsFor(near);
+  const { flip } = useBoardFlip();
+  const { top, bottom } = rowsFor(near, flip);
+  const topPlayer = flip.y ? near : far;
   const rootRef = useRef<HTMLDivElement | null>(null);
   const returnFlight = useReturnFlight(rootRef, board, you);
   const { drag, releaseRef, grab } = useCheckerDrag({
@@ -774,7 +808,7 @@ export const Board = ({ controls }: { controls: BoardControls }) => {
     moveChecker,
     putBack: returnFlight.putBack,
   });
-  useCheckerFlights(rootRef, board, releaseRef);
+  useCheckerFlights(rootRef, board, releaseRef, flip);
   const { click, doubleClick } = useBoardClicks(controls, board);
   // The roll that could not be played belongs to whoever threw it, which by the
   // time it is drawn is no longer `state.turn`.
@@ -819,6 +853,25 @@ export const Board = ({ controls }: { controls: BoardControls }) => {
     />
   );
 
+  /*
+   * The near tray is this client's, so either color can bear off; on a
+   * shared seat it is whichever tray belongs to the player on turn.
+   *
+   * The trays are hollows in one piece of furniture the board's full height,
+   * framed the way the bar is. Two free-standing trays the size and grain of
+   * a point read as a thirteenth point at each end of the row, and nothing
+   * said they were outside the game.
+   *
+   * They stand beside the home boards, so the column goes wherever a flip puts those.
+   */
+  const trays = (
+    <div className="board-bar flex w-board-tray flex-col items-stretch justify-between self-stretch rounded-md border border-bar-line bg-bar">
+      {renderTray(topPlayer, 'top')}
+      <Cube cube={state.cube} near={near} top={topPlayer} shared={shared} />
+      {renderTray(opponent(topPlayer), 'bottom')}
+    </div>
+  );
+
   return (
     // `touch-manipulation` keeps a quick double tap from zooming the page
     // instead of playing the move — on two points, or on one now that a double
@@ -831,6 +884,8 @@ export const Board = ({ controls }: { controls: BoardControls }) => {
             'bg-felt p-board-pad shadow-2xl sm:border-4',
           )}
         >
+          {flip.x && trays}
+
           <div className="relative flex min-h-board-rows flex-col justify-between gap-board-gutter">
             <div className="flex gap-board-gutter">{top.slice(0, 6).map((i) => renderPoint(i, 'top'))}</div>
             <div className="flex gap-board-gutter">{bottom.slice(0, 6).map((i) => renderPoint(i, 'bottom'))}</div>
@@ -840,6 +895,7 @@ export const Board = ({ controls }: { controls: BoardControls }) => {
           <Bar
             far={far}
             near={near}
+            top={topPlayer}
             counts={board.bar}
             you={you}
             shared={shared}
@@ -860,20 +916,7 @@ export const Board = ({ controls }: { controls: BoardControls }) => {
             {diceHalf === 'right' && <BoardDice state={state} previous={previous} />}
           </div>
 
-          {/*
-           * The near tray is this client's, so either color can bear off; on a
-           * shared seat it is whichever tray belongs to the player on turn.
-           *
-           * The trays are hollows in one piece of furniture the board's full height,
-           * framed the way the bar is. Two free-standing trays the size and grain of
-           * a point read as a thirteenth point at each end of the row, and nothing
-           * said they were outside the game.
-           */}
-          <div className="board-bar flex w-board-tray flex-col items-stretch justify-between self-stretch rounded-md border border-bar-line bg-bar">
-            {renderTray(far, 'top')}
-            <Cube cube={state.cube} near={near} shared={shared} />
-            {renderTray(near, 'bottom')}
-          </div>
+          {!flip.x && trays}
         </div>
 
         {/* Inside `.board-fit` rather than around it, so it inherits `--pt` and

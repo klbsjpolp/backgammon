@@ -1,5 +1,6 @@
 import { useCallback, useId, useLayoutEffect, useState } from 'react';
 import type { HeaderSlot } from '@/headerSlot';
+import { BoardFlipOptions } from '@/components/BoardFlipOptions';
 import { cn } from '@/lib/cn';
 import { useDisclosure } from '@/useDisclosure';
 
@@ -16,13 +17,6 @@ const MoreIcon = () => (
 );
 
 interface HeaderMenuProps {
-  /**
-   * Whether there is currently an abandon-the-game action to offer at all. False
-   * renders nothing — not even the trigger, the same reasoning `App` used to gate
-   * the plain slot div on `isRoomy`: a button that opens on nothing is worse than
-   * no button, and an unused flex child still spends the header row's `gap-2`.
-   */
-  hasAction: boolean;
   /** Hands the portal target and the close callback up to `App`, which threads
    * them into `HeaderSlotContext` for `LocalPanel`/`OnlinePanel`/`Controls`. */
   onSlotChange: (slot: HeaderSlot | null) => void;
@@ -31,43 +25,28 @@ interface HeaderMenuProps {
 /**
  * The one place a "Nouvelle partie" or "Quitter" lives, whatever the screen size
  * or fullscreen state — see `headerSlot.ts`. It used to move between this header
- * and a row under the board depending on `isRoomy`; now it is always here, and
- * only ever appears or disappears with whether there is anything to abandon.
+ * and a row under the board depending on `isRoomy`; now it is always here.
  *
- * The panel is a plain labelled disclosure, not a `role="menu"` widget: it never
- * holds more than the one action a screen has to offer, so there is nothing to
- * navigate with arrow keys.
+ * Above it, the way round the board is drawn. That is a setting rather than an
+ * action, so there is always something to open on and the trigger never leaves the
+ * row, where it used to go whenever there was no game to abandon.
+ *
+ * The panel is a plain labelled disclosure, not a `role="menu"` widget: two
+ * checkboxes and at most one button, which Tab already walks.
  */
-export const HeaderMenu = ({ hasAction, onSlotChange }: HeaderMenuProps) => {
+export const HeaderMenu = ({ onSlotChange }: HeaderMenuProps) => {
   const [node, setNode] = useState<HTMLElement | null>(null);
-  const { open, setOpen, triggerRef } = useDisclosure(node);
+  const [panel, setPanel] = useState<HTMLElement | null>(null);
+  // The first option and not the first button, which is the one that throws the
+  // game away.
+  const { open, setOpen, triggerRef } = useDisclosure(panel, (el) => el.querySelector('input'));
   const panelId = useId();
 
   /*
-   * Losing the action entirely — the room was left, and nothing new has been
-   * joined yet — does not close the menu by itself: `open` is state of its own,
-   * so it survives the trigger vanishing underneath it. Without this, hosting or
-   * joining a new room a moment later would bring the trigger back already open,
-   * for a click nobody made.
-   *
-   * Adjusted during render rather than in an effect — React's own guidance for
-   * resetting state off a prop change, and it avoids the extra commit an effect
-   * would cost for what is otherwise a one-line derivation.
-   */
-  const [prevHasAction, setPrevHasAction] = useState(hasAction);
-  if (hasAction !== prevHasAction) {
-    setPrevHasAction(hasAction);
-    if (!hasAction) setOpen(false);
-  }
-
-  /*
-   * Focuses the trigger before doing anything else, not after: a caller like
-   * `OnlinePanel.handleLeave` fires `g.leave()` first and this second, and that
-   * schedules the very re-render that can drop `hasAction` and unmount this
-   * whole component — trigger included — before the focus-restoration effect
-   * below ever gets to run. React batches both calls, so the trigger is still
-   * mounted for the rest of this tick; focusing it here, synchronously, is the
-   * one point that is guaranteed not to lose the race.
+   * Focuses the trigger itself rather than leaving it to `useDisclosure`: the
+   * confirmed action can unmount its own button in the same batch — "Quitter"
+   * does, once the room is left — and focus would be lost with it before that
+   * effect gets to look.
    */
   const closeMenu = useCallback(() => {
     triggerRef.current?.focus();
@@ -76,8 +55,8 @@ export const HeaderMenu = ({ hasAction, onSlotChange }: HeaderMenuProps) => {
 
   /*
    * `useLayoutEffect`, not `useEffect`: `node` itself is only known once the
-   * panel's ref callback runs during commit, so the very first render always
-   * publishes `null` regardless of `hasAction`. A passive effect would report
+   * slot's ref callback runs during commit, so the very first render always
+   * publishes `null`. A passive effect would report
    * the real node after the browser has already painted that first, wrong
    * frame — `Controls`/`OnlinePanel` inline instead of portalled — and only
    * flip a moment later. A layout effect runs before that paint, so the panels
@@ -89,8 +68,6 @@ export const HeaderMenu = ({ hasAction, onSlotChange }: HeaderMenuProps) => {
     // it would re-run this for no reason every time `App` re-renders.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [node, closeMenu]);
-
-  if (!hasAction) return null;
 
   return (
     <div className="relative">
@@ -116,14 +93,20 @@ export const HeaderMenu = ({ hasAction, onSlotChange }: HeaderMenuProps) => {
       </button>
       <div
         id={panelId}
-        ref={setNode}
+        ref={setPanel}
         hidden={!open}
         className={cn(
-          'absolute top-full right-0 z-10 mt-2 flex flex-col items-stretch gap-2 rounded-lg bg-surface p-2',
+          // `w-max`, or it would be shrunk to the trigger it hangs off, and the labels cut.
+          // Above the dice, which are `z-10` and later in the page.
+          'absolute top-full right-0 z-20 mt-2 flex w-max flex-col items-stretch gap-2 rounded-lg bg-surface p-2',
           'shadow-lg ring-1 ring-line',
         )}
       >
-        {/* Populated by a portal from whichever panel is mounted — see `useHeaderSlot`. */}
+        <BoardFlipOptions />
+        {/* Populated by a portal from whichever panel is mounted — see `useHeaderSlot`.
+            Mounted even when empty, since it is what they portal into, and then not
+            drawn: a rule with nothing under it. */}
+        <div ref={setNode} className="flex flex-col items-stretch border-t border-line pt-2 empty:hidden" />
       </div>
     </div>
   );

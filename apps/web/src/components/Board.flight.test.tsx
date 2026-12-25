@@ -3,6 +3,7 @@ import { render } from '@testing-library/react';
 import { createInitialState, type Board as BoardState, type GameState, type Player } from '@backgammon/core';
 import { FLIGHT_MS, HIT_DELAY_MS, HIT_FLIGHT_MS } from '@/lib/checkerFlight';
 import { AI_MOVE_MS } from '@/useLocalGame';
+import { BoardFlipContext } from '@/boardFlip';
 import { Board, type BoardControls } from './Board';
 
 /*
@@ -127,6 +128,24 @@ const hiddenPiles = (): string[] =>
     .map((pile) => pile.dataset.pile ?? '');
 
 describe('checker flights', () => {
+  it('leaves from where the point is after the board was flipped, not where it was', () => {
+    const at = (board: BoardState, x: boolean) => (
+      <BoardFlipContext.Provider value={{ flip: { x, y: false }, setFlip: () => {} }}>
+        <Board controls={controlsFor(board)} />
+      </BoardFlipContext.Provider>
+    );
+    const before = boardOf({ 5: 1, 0: 1 });
+    const { container, rerender } = render(at(before, false));
+    rerender(at(before, true));
+    expect(flights).toHaveLength(0);
+
+    const source = container.querySelector('[data-point="5"] .board-checker') as HTMLElement;
+    const { left } = source.getBoundingClientRect();
+    rerender(at(boardOf({ 3: 1, 0: 1 }), true));
+    expect(flights).toHaveLength(1);
+    expect(flights[0].element.style.left).toBe(`${left}px`);
+  });
+
   it('stays still on the first paint, having nothing to come from', () => {
     render(<Board controls={controlsFor(boardOf({ 13: 5, 8: 3 }))} />);
     expect(flights).toEqual([]);

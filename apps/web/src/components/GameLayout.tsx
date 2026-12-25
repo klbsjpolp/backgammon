@@ -1,6 +1,7 @@
 import { createPortal } from 'react-dom';
 import type { Player } from '@backgammon/core';
 import { BoardBandContext } from '@/boardBand';
+import { useBoardFlip } from '@/boardFlip';
 import { useFullscreenState } from '@/fullscreen';
 import { useHeaderSlot } from '@/headerSlot';
 import { cn } from '@/lib/cn';
@@ -53,35 +54,41 @@ export const PlayHint = ({ you }: { you: Player | null }) => {
  * `pointer-events-none` on the band and `auto` on its two halves: the gap has no
  * points in it, but the band's box is a rectangle and the row edges are close.
  */
-const FullscreenBand = ({ status, controls }: Pick<GameLayoutProps, 'status' | 'controls'>) => (
-  <div
-    className={cn(
-      'pointer-events-none absolute inset-x-0 top-1/2 flex items-center gap-board-gutter px-board-pad',
-      // Lowered by half a die and half the gap above it: the dice are drawn by
-      // `Board` over the roller's half, and they and the panel under them are
-      // one unit centred in the band — see `--spacing-board-die-lift`, which
-      // raises the dice by the other half of the same sum.
-      'translate-y-[calc(-50%+var(--pt)*0.465)]',
-    )}
-  >
-    {/*
-     * Three widths that are the frame's own, in the frame's own unit: six points
-     * and the five gutters between them, the bar, then six points again. The
-     * middle one is empty on purpose — the bar centres its checkers, so a player
-     * entering from the bar has them exactly here, and a panel laid over the bar
-     * would hide both them and the target they have to be dropped on.
-     *
-     * The status takes one half and stops there, rather than running on over the
-     * trays: the dice land centred on a half, and a panel under them that was
-     * wider than the half put the two on different axes.
-     */}
-    <div className="pointer-events-auto flex w-board-half items-center justify-center">{controls}</div>
-    <div className="w-board-bar" />
-    {/* `min-w-0`, or a long result — "Noir gagne un backgammon" — pushes the
+const FullscreenBand = ({ status, controls }: Pick<GameLayoutProps, 'status' | 'controls'>) => {
+  const { flip } = useBoardFlip();
+  return (
+    <div
+      className={cn(
+        // The three widths below stop short of the trays' column, so they are laid
+        // out from the end it is not at.
+        flip.x && 'justify-end',
+        'pointer-events-none absolute inset-x-0 top-1/2 flex items-center gap-board-gutter px-board-pad',
+        // Lowered by half a die and half the gap above it: the dice are drawn by
+        // `Board` over the roller's half, and they and the panel under them are
+        // one unit centred in the band — see `--spacing-board-die-lift`, which
+        // raises the dice by the other half of the same sum.
+        'translate-y-[calc(-50%+var(--pt)*0.465)]',
+      )}
+    >
+      {/*
+       * Three widths that are the frame's own, in the frame's own unit: six points
+       * and the five gutters between them, the bar, then six points again. The
+       * middle one is empty on purpose — the bar centres its checkers, so a player
+       * entering from the bar has them exactly here, and a panel laid over the bar
+       * would hide both them and the target they have to be dropped on.
+       *
+       * The status takes one half and stops there, rather than running on over the
+       * trays: the dice land centred on a half, and a panel under them that was
+       * wider than the half put the two on different axes.
+       */}
+      <div className="pointer-events-auto flex w-board-half items-center justify-center">{controls}</div>
+      <div className="w-board-bar" />
+      {/* `min-w-0`, or a long result — "Noir gagne un backgammon" — pushes the
         panel out of its half instead of wrapping inside its own. */}
-    <div className="pointer-events-auto w-board-half min-w-0">{status}</div>
-  </div>
-);
+      <div className="pointer-events-auto w-board-half min-w-0">{status}</div>
+    </div>
+  );
+};
 
 /**
  * Portrait stacks status → board → controls. Landscape phones are too short for

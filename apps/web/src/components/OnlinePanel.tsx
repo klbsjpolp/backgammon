@@ -30,23 +30,15 @@ interface OnlinePanelProps {
   applyPendingUpdate?: () => boolean;
   /** Reports whether a reload would cost the player their seat in a room. */
   onBusyChange?: (busy: boolean) => void;
-  /**
-   * Reports whether there is currently a "leave/abandon" action to offer, for
-   * `HeaderMenu`'s trigger — see `App`. Deliberately not the same question as
-   * `onBusyChange`: that one also covers `connecting`, which has no way to leave
-   * at all today, and a menu that opens on nothing would be worse than no menu.
-   */
-  onLeaveActionChange?: (hasAction: boolean) => void;
 }
 
-export const OnlinePanel = ({ applyPendingUpdate, onBusyChange, onLeaveActionChange }: OnlinePanelProps = {}) => {
+export const OnlinePanel = ({ applyPendingUpdate, onBusyChange }: OnlinePanelProps = {}) => {
   const g = useOnlineGame();
   // Called before any of the screens below returns, and null until there is a
   // seat — the lobby has none.
   const controls = useSeat(g.seat);
   const [joinCode, setJoinCode] = useState('');
   const isInRoom = g.status !== 'idle' && g.status !== 'error';
-  const hasLeaveAction = g.status !== 'idle' && g.status !== 'error' && g.status !== 'connecting';
   const headerSlot = useHeaderSlot();
 
   useEffect(() => {
@@ -55,13 +47,6 @@ export const OnlinePanel = ({ applyPendingUpdate, onBusyChange, onLeaveActionCha
 
   // Leaving online mode entirely leaves nothing to protect.
   useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
-
-  useEffect(() => {
-    onLeaveActionChange?.(hasLeaveAction);
-  }, [hasLeaveAction, onLeaveActionChange]);
-
-  // Leaving online mode entirely leaves nothing to abandon.
-  useEffect(() => () => onLeaveActionChange?.(false), [onLeaveActionChange]);
 
   /** Closes the header menu behind whichever "Quitter" just fired. */
   const handleLeave = () => {
