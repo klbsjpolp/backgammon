@@ -3,6 +3,7 @@ import { renderHook } from '@testing-library/react';
 import { createInitialState, offerDouble, respondDouble } from '@backgammon/core';
 import type { GameState } from '@backgammon/core';
 import { reportGameCompleted } from '@/lib/gameAnalytics';
+import type { OpenRecording } from '@/lib/gameStats';
 import { GAME_STATS_STORAGE_KEY, useGameStats } from '@/useGameStats';
 
 vi.mock('@/lib/gameAnalytics', () => ({ reportGameCompleted: vi.fn() }));
@@ -71,6 +72,42 @@ describe('useGameStats', () => {
     }
   });
 
+  it('leaves the game another tab is recording when this one is hidden or taken down', () => {
+    const { unmount, rerender } = renderHook(({ state }) => useGameStats(state, { mode: 'local', aiPlayer: 'black' }), {
+      initialProps: { state: opening as GameState },
+    });
+    rerender({ state: offered });
+    const ours = JSON.parse(localStorage.getItem(GAME_STATS_STORAGE_KEY) ?? 'null') as OpenRecording;
+    const theirs = JSON.stringify({ ...ours, id: 'another-tab' });
+    localStorage.setItem(GAME_STATS_STORAGE_KEY, theirs);
+
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    visibility.mockRestore();
+    expect(localStorage.getItem(GAME_STATS_STORAGE_KEY)).toBe(theirs);
+    unmount();
+    expect(localStorage.getItem(GAME_STATS_STORAGE_KEY)).toBe(theirs);
+  });
+
+  it('reports a game once though a tab that saw it unfinished is taken down after', () => {
+    // Tab A holds the game open; tab B (the second hook) plays it to the end from
+    // the same recording and reports it.
+    const a = renderHook(({ state }) => useGameStats(state, { mode: 'local', aiPlayer: 'black' }), {
+      initialProps: { state: opening as GameState },
+    });
+    a.rerender({ state: offered });
+    const b = renderHook(({ state }) => useGameStats(state, { mode: 'local', aiPlayer: 'black' }), {
+      initialProps: { state: offered as GameState },
+    });
+    b.rerender({ state: dropped });
+    expect(report).toHaveBeenCalledTimes(1);
+
+    // A switches mode and back: it comes up on the finished board B saved.
+    a.unmount();
+    renderHook(() => useGameStats(dropped, { mode: 'local', aiPlayer: 'black' }));
+    expect(report).toHaveBeenCalledTimes(1);
+  });
+
   it('reports nothing for a client handed no state (the online guest)', () => {
     renderHook(() => useGameStats(null, { mode: 'online', aiPlayer: null }));
     expect(report).not.toHaveBeenCalled();
@@ -94,15 +131,25 @@ describe('useGameStats', () => {
   });
 
   it('saves the recording when the page is hidden or left', () => {
-    renderHook(() => useGameStats(opening, { mode: 'local', aiPlayer: 'black' }));
-    localStorage.removeItem(GAME_STATS_STORAGE_KEY);
-    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
-    document.dispatchEvent(new Event('visibilitychange'));
-    expect(localStorage.getItem(GAME_STATS_STORAGE_KEY)).not.toBeNull();
-    visibility.mockRestore();
+    vi.useFakeTimers();
+    try {
+      renderHook(() => useGameStats(opening, { mode: 'local', aiPlayer: 'black' }));
+      const playTime = () =>
+        (JSON.parse(localStorage.getItem(GAME_STATS_STORAGE_KEY) ?? 'null') as OpenRecording).players.white.playTimeMs;
+      expect(playTime()).toBe(0);
 
-    localStorage.removeItem(GAME_STATS_STORAGE_KEY);
-    window.dispatchEvent(new Event('pagehide'));
-    expect(localStorage.getItem(GAME_STATS_STORAGE_KEY)).not.toBeNull();
+      vi.advanceTimersByTime(3000);
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(playTime()).toBe(3000);
+      visibility.mockRestore();
+
+      document.dispatchEvent(new Event('visibilitychange'));
+      vi.advanceTimersByTime(2000);
+      window.dispatchEvent(new Event('pagehide'));
+      expect(playTime()).toBe(5000);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

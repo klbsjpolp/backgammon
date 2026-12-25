@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { allowedFor, createInitialState, opponent, type Action, type GameState, type Player } from '@backgammon/core';
 import type { Rng } from '@backgammon/core';
 import { rule } from '@/lib/rule';
-import { loadSavedGame, saveGame, SHARED_GAME_STORAGE_KEY } from '@/lib/savedGame';
+import { loadSavedGame, SHARED_GAME_STORAGE_KEY } from '@/lib/savedGame';
 import { NOTHING_ALLOWED, type Seat } from '@/seat';
 import type { LocalGame } from '@/useLocalGame';
 import { useGameStats } from '@/useGameStats';
+import { useSavedGame } from '@/useSavedGame';
 
 /**
  * How long the controls rest when they pass from one player to the other.
@@ -29,7 +30,7 @@ const playerToAct = (state: GameState): Player =>
 export const useSharedGame = ({ rng = Math.random }: { rng?: Rng } = {}): LocalGame => {
   const [restored] = useState(() => loadSavedGame(SHARED_GAME_STORAGE_KEY));
   const [state, setState] = useState<GameState>(() => restored ?? createInitialState('white'));
-  useEffect(() => saveGame(state, SHARED_GAME_STORAGE_KEY), [state]);
+  const saveNewGame = useSavedGame(state, SHARED_GAME_STORAGE_KEY);
   useGameStats(state, { mode: 'shared', aiPlayer: null });
 
   const you = playerToAct(state);
@@ -55,9 +56,9 @@ export const useSharedGame = ({ rng = Math.random }: { rng?: Rng } = {}): LocalG
   // Saved at once, for the reload an update may be about to make — see `useLocalGame`.
   const newGame = useCallback(() => {
     const fresh = createInitialState('white');
-    saveGame(fresh, SHARED_GAME_STORAGE_KEY);
+    saveNewGame(fresh);
     setState(fresh);
-  }, []);
+  }, [saveNewGame]);
 
   return { seat, newGame };
 };

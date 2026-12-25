@@ -132,6 +132,36 @@ describe('App', () => {
     expect(JSON.parse(saved[key] ?? 'null')).toEqual(createInitialState('white'));
   });
 
+  it.each(["Contre l'IA", 'Local'])(
+    'leaves the game another tab saved since for that update to bring back: %s',
+    async (mode) => {
+      fetchRuntimeConfigMock.mockResolvedValue({ appVersion: 'v1.3.0' });
+      const before = render(<App />);
+      await screen.findByTestId('update-banner');
+      fireEvent.click(screen.getByRole('button', { name: mode }));
+
+      // A second tab of the profile played on in the same mode and was closed; this
+      // one still shows the opening, and the confirmation was about that.
+      const key = mode === 'Local' ? SHARED_GAME_STORAGE_KEY : SAVED_GAME_STORAGE_KEY;
+      const opening = createInitialState('white');
+      const theirs = JSON.stringify({ ...opening, cube: { ...opening.cube, value: 4 } });
+      localStorage.setItem(key, theirs);
+
+      let saved: string | null = null;
+      vi.mocked(reloadApp).mockImplementationOnce(() => {
+        saved = localStorage.getItem(key);
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
+      const newGame = screen.getByRole('button', { name: /nouvelle partie/i });
+      fireEvent.click(newGame);
+      fireEvent.click(newGame);
+      before.unmount();
+
+      expect(reloadApp).toHaveBeenCalledTimes(1);
+      expect(saved).toBe(theirs);
+    },
+  );
+
   it('blocks play below the supported version floor', async () => {
     fetchRuntimeConfigMock.mockResolvedValue({ appVersion: 'v2.0.0', minimumSupportedVersion: 'v2.0.0' });
     render(<App />);

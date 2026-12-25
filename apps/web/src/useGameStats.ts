@@ -35,6 +35,21 @@ const saveRecording = (key: string, recording: OpenRecording | null) => {
   }
 };
 
+/**
+ * Saves `recording` only over itself: a checkpoint taken when nothing changed on the
+ * board, as the page hides or the panel goes away.
+ *
+ * Those two write from memory, and the key is shared by every tab of the profile.
+ * Another one may have finished the game since, reported it and dropped its
+ * recording, while this tab still holds it open. Written back, it came up again on
+ * the next mount beside that tab's finished board, and the same game was reported
+ * twice — the other tab's result with this tab's times. A recording that is no
+ * longer the stored one is not this tab's to keep.
+ */
+const refreshRecording = (key: string, recording: OpenRecording | null) => {
+  if (recording && loadRecording(key)?.id === recording.id) saveRecording(key, recording);
+};
+
 interface UseGameStatsOptions {
   mode: GameStatsMode;
   /** The AI's colour in the local game; null when both players are people. */
@@ -83,7 +98,7 @@ export const useGameStats = (state: GameState | null, { mode, aiPlayer }: UseGam
     const hide = (hidden: boolean) => {
       const now = Date.now();
       tracker.setHidden(hidden, now);
-      saveRecording(storageKey, tracker.checkpoint(now));
+      refreshRecording(storageKey, tracker.checkpoint(now));
     };
     const onVisibilityChange = () => hide(document.visibilityState === 'hidden');
     const onPageHide = () => hide(true);
@@ -94,7 +109,7 @@ export const useGameStats = (state: GameState | null, { mode, aiPlayer }: UseGam
       window.removeEventListener('pagehide', onPageHide);
       // Switching modes takes the panel down without hiding the page, and the time
       // since the last move was then on nobody's record.
-      saveRecording(storageKey, tracker.checkpoint(Date.now()));
+      refreshRecording(storageKey, tracker.checkpoint(Date.now()));
     };
   }, [storageKey, tracker]);
 };
