@@ -65,7 +65,7 @@ describe('the abandon-the-game action', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /^en ligne$/i }));
     openMenu();
-    expect(screen.getAllByRole('checkbox', { name: /^inverser/i })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /^inverser/i })).toHaveLength(2);
     expect(screen.queryByRole('button', { name: /nouvelle partie|quitter/i })).toBeNull();
   });
 

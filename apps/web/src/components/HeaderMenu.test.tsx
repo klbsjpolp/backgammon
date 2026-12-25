@@ -67,7 +67,7 @@ describe('HeaderMenu', () => {
 
     expect(expanded()).toBe('true');
     expect(screen.getByRole('button', { name: 'Nouvelle partie' })).toBeDefined();
-    expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: /horizontale/ }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /horizontale/ }));
   });
 
   it('closes when the portaled action confirms, and returns focus to the trigger', () => {

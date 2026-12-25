@@ -73,7 +73,7 @@ describe('the fullscreen layout', () => {
     expect(band().classList.contains('justify-end')).toBe(false);
 
     fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: /horizontale/ }));
+    fireEvent.click(screen.getByRole('button', { name: /horizontale/ }));
     expect(band().classList.contains('justify-end')).toBe(true);
   });
 

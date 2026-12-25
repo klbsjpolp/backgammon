@@ -102,8 +102,9 @@ describe('the two options', () => {
       <BoardFlipOptions />
     </BoardFlipContext.Provider>
   );
-  const horizontal = () => screen.getByRole<HTMLInputElement>('checkbox', { name: /horizontale/ });
-  const vertical = () => screen.getByRole<HTMLInputElement>('checkbox', { name: /verticale/ });
+  const horizontal = () => screen.getByRole('button', { name: /horizontale/ });
+  const vertical = () => screen.getByRole('button', { name: /verticale/ });
+  const isOn = (toggle: HTMLElement) => toggle.getAttribute('aria-pressed') === 'true';
   const stored = (): unknown => JSON.parse(localStorage.getItem(BOARD_FLIP_STORAGE_KEY) ?? 'null');
 
   beforeEach(() => {
@@ -138,7 +139,7 @@ describe('the two options', () => {
     expect(stored()).toEqual({ x: false, y: true });
   });
 
-  it('moves the tick to the other word when the phone is rotated', () => {
+  it('lights the other arrow when the phone is rotated', () => {
     render(<Harness />);
     fireEvent.click(horizontal());
 
@@ -146,7 +147,7 @@ describe('the two options', () => {
       turned = true;
       listeners.forEach((listener) => listener());
     });
-    expect([horizontal().checked, vertical().checked]).toEqual([false, true]);
+    expect([isOn(horizontal()), isOn(vertical())]).toEqual([false, true]);
   });
 
   it('comes back as it was left', () => {
@@ -154,12 +155,12 @@ describe('the two options', () => {
     fireEvent.click(vertical());
     first.unmount();
     render(<Harness />);
-    expect([horizontal().checked, vertical().checked]).toEqual([false, true]);
+    expect([isOn(horizontal()), isOn(vertical())]).toEqual([false, true]);
   });
 
   it.each(['nonsense', '3', '{"x":"yes"}'])('ignores a saved value it cannot read: %s', (saved) => {
     localStorage.setItem(BOARD_FLIP_STORAGE_KEY, saved);
     render(<Harness />);
-    expect([horizontal().checked, vertical().checked]).toEqual([false, false]);
+    expect([isOn(horizontal()), isOn(vertical())]).toEqual([false, false]);
   });
 });
