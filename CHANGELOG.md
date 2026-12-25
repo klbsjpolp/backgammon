@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [1.14.1](https://github.com/klbsjpolp/backgammon/compare/v1.14.0...v1.14.1) (2026-12-25)
+
+### Bug Fixes
+
+* **web:** leave another tab's saved game alone when starting a new one ([0679d54](https://github.com/klbsjpolp/backgammon/commit/0679d54d5c7fe542162e34718c0054aa821e48dd)), references [#160](https://github.com/klbsjpolp/backgammon/issues/160)
+
 ## [1.14.0](https://github.com/klbsjpolp/backgammon/compare/v1.13.1...v1.14.0) (2026-12-25)
 
 ### Features
