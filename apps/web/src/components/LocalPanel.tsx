@@ -1,4 +1,3 @@
-import { useLayoutEffect } from 'react';
 import { Board } from '@/components/Board';
 import { ConfirmButton } from '@/components/Button';
 import { Controls, GameLayout, PlayHint } from '@/components/GameLayout';
@@ -18,13 +17,6 @@ interface LocalPanelProps {
    * to be started before this is asked.
    */
   applyPendingUpdate?: () => boolean;
-  /**
-   * Reports whether "Nouvelle partie" currently belongs in the header menu, for
-   * `HeaderMenu`'s trigger — see `App`. False once the game is over, which is
-   * when the button moves out of the menu and stands next to the result
-   * instead, so a menu with nothing left in it does not linger on screen.
-   */
-  onHeaderActionChange?: (hasAction: boolean) => void;
 }
 
 interface GameTableProps extends LocalPanelProps {
@@ -39,7 +31,7 @@ export const LocalPanel = (props: LocalPanelProps) => <GameTable {...props} game
 export const SharedPanel = (props: LocalPanelProps) => <GameTable {...props} game={useSharedGame()} />;
 
 /** The table both are played at: they differ in who sits at it, and in nothing drawn here. */
-const GameTable = ({ game, opponentLabel, applyPendingUpdate, onHeaderActionChange }: GameTableProps) => {
+const GameTable = ({ game, opponentLabel, applyPendingUpdate }: GameTableProps) => {
   // A local game always has its seat, so the controls are never null here.
   const controls = useSeat(game.seat)!;
   const { state } = controls;
@@ -57,17 +49,6 @@ const GameTable = ({ game, opponentLabel, applyPendingUpdate, onHeaderActionChan
    */
   const { isFullscreen } = useFullscreenState();
   const buttonInControls = isOver && isFullscreen;
-
-  /*
-   * `useLayoutEffect`, not `useEffect`: `Controls` already stops portaling the
-   * button into the header the same render `isOver` flips, so a passive effect
-   * would report the header's new, empty state to `App` one paint late — the
-   * "..." trigger open on nothing for a frame. Same reasoning as `HeaderMenu`'s
-   * own layout effect.
-   */
-  useLayoutEffect(() => {
-    onHeaderActionChange?.(!isOver);
-  }, [isOver, onHeaderActionChange]);
 
   const startNewGame = () => {
     // First, and not only when no update is waiting: the reload restores the saved

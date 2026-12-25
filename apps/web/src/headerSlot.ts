@@ -7,9 +7,8 @@ import { createContext, useContext } from 'react';
  * fired (a new game started, a room left) close the menu behind it, rather than
  * leaving it open over a screen the confirmed button no longer describes.
  *
- * Null when there is nothing to portal at all (the online "host or join" screen,
- * which has no abandon action to offer) — see `HeaderMenu`'s `hasAction`. It is a
- * DOM node rather than a boolean because the move is a real one — the button is
+ * Null only where there is no header menu above the panel, which is a panel
+ * rendered on its own in a test. It is a DOM node rather than a boolean because the move is a real one — the button is
  * portaled into the menu, not duplicated there and hidden by a media query.
  * There is exactly one "Nouvelle partie" in the accessible tree, which is the
  * property a second copy would cost.

@@ -60,11 +60,13 @@ describe('the abandon-the-game action', () => {
     expect(screen.getAllByRole('button', { name: /nouvelle partie/i })).toHaveLength(1);
   });
 
-  it('has no menu to offer on the online "host or join" screen — there is nothing to abandon yet', () => {
+  it('leaves the menu to the board options on the online "host or join" screen, with nothing to abandon yet', () => {
     render(<App />);
 
     fireEvent.click(screen.getByRole('button', { name: /^en ligne$/i }));
-    expect(screen.queryByRole('button', { name: 'Actions' })).toBeNull();
+    openMenu();
+    expect(screen.getAllByRole('checkbox', { name: /^inverser/i })).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /nouvelle partie|quitter/i })).toBeNull();
   });
 
   it('closes the menu once the confirmed action fires', () => {

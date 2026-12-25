@@ -24,6 +24,7 @@ take, drop, respond); use those names in code and prose rather than their synony
 | colours, rings, texture                 | **Themes**                                                                                     |
 | screen readers, focus                   | **Accessibility**                                                                              |
 | service worker, offline, saved games    | **Installable, and offline**, **A game against the AI outlives the page**                      |
+| which way round the board is drawn      | **Board orientation**                                                                          |
 | two people on one device                | **Two people, one seat**                                                                       |
 | UI wording                              | **The interface is French**                                                                    |
 | CI, releases, dependencies              | **Stack**, **Releasing under a branch ruleset**                                                |
