@@ -1,7 +1,7 @@
 import type { GameState, NoPlay } from '@backgammon/core';
 
 /**
- * How long an automatic roll waits when the roll before it could not be played.
+ * How long the AI waits to roll when the roll before it could not be played.
  *
  * The pause is the whole point: the rules pass the turn back the instant a roll
  * has no move in it, so on a phone the failure, the message and the reply all

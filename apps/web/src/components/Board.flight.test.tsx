@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import { createInitialState, type Board as BoardState, type GameState, type Player } from '@backgammon/core';
+import { NOTHING_ALLOWED } from '@/seat';
 import { FLIGHT_MS, HIT_DELAY_MS, HIT_FLIGHT_MS } from '@/lib/checkerFlight';
 import { AI_MOVE_MS } from '@/useLocalGame';
 import { BoardFlipContext } from '@/boardFlip';
@@ -107,6 +108,8 @@ const boardOf = (points: Record<number, number>, rest: Partial<BoardState> = {})
 const controlsFor = (board: BoardState, you: Player = 'white'): BoardControls => ({
   state: { ...createInitialState(you), board, phase: 'moving' } satisfies GameState,
   you,
+  allowed: NOTHING_ALLOWED,
+  rollDice: vi.fn(),
   selectableFroms: [],
   selectedFrom: null,
   targets: [],

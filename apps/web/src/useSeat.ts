@@ -1,14 +1,9 @@
-import { useCallback, useState } from 'react';
-import { pendingNoPlay } from '@/lib/noPlay';
+import { useCallback } from 'react';
 import { NOTHING_ALLOWED, type Seat } from '@/seat';
-import { useAutoRoll } from '@/useAutoRoll';
 import { useCheckerSelection, type CheckerSelection } from '@/useCheckerSelection';
 
 /** A seat, and every control on screen that plays from it. */
 export interface SeatControls extends Seat, CheckerSelection {
-  /** Roll for the player automatically, instead of waiting for the Roll button. */
-  autoRoll: boolean;
-  setAutoRoll: (value: boolean) => void;
   rollDice: () => void;
   double: () => void;
   undo: () => void;
@@ -30,7 +25,6 @@ export interface SeatControls extends Seat, CheckerSelection {
 export const useSeat = (seat: Seat | null): SeatControls | null => {
   const allowed = seat?.allowed ?? NOTHING_ALLOWED;
   const submit = seat?.submit;
-  const [autoRoll, setAutoRoll] = useState(false);
 
   // The move goes out as the player's choice of checker, point and die; the
   // engine's own copy of it is what gets played.
@@ -65,10 +59,6 @@ export const useSeat = (seat: Seat | null): SeatControls | null => {
     [mayRespond, submit],
   );
 
-  // Held a beat longer when the last roll went unplayed: it is drawn in the
-  // cell this roll's dice are about to take — see `useAutoRoll`.
-  useAutoRoll(autoRoll, mayRoll, rollDice, seat ? pendingNoPlay(seat.state) !== null : false);
-
   if (!seat) return null;
-  return { ...seat, ...selection, autoRoll, setAutoRoll, rollDice, double, undo, respond };
+  return { ...seat, ...selection, rollDice, double, undo, respond };
 };

@@ -1,10 +1,9 @@
 import { Button, type ButtonProps } from '@/components/Button';
-import { Checkbox } from '@/components/Checkbox';
 import { cn } from '@/lib/cn';
 import type { SeatControls } from '@/useSeat';
 
 /**
- * Roll, double, and the take/drop pair — the buttons both game modes carry, in
+ * Double, undo, and the take/drop pair — the buttons both game modes carry, in
  * the order and with the colours they had in each. They were written out twice,
  * and then wired twice from thirteen props that only re-spelt the referee's
  * record; they read the seat's controls now, so there is no wiring left to
@@ -12,15 +11,7 @@ import type { SeatControls } from '@/useSeat';
  */
 export type ButtonControls = Pick<
   SeatControls,
-  | 'allowed'
-  | 'selectedFrom'
-  | 'autoRoll'
-  | 'setAutoRoll'
-  | 'rollDice'
-  | 'double'
-  | 'undo'
-  | 'respond'
-  | 'clearSelection'
+  'allowed' | 'selectedFrom' | 'double' | 'undo' | 'respond' | 'clearSelection'
 >;
 
 /**
@@ -37,24 +28,27 @@ const SLOT = 'min-w-24 compact:min-w-0';
 const Slot = ({ className, ...props }: ButtonProps) => <Button className={cn(SLOT, className)} {...props} />;
 
 /**
- * Three controls, always, in the same three places.
+ * Two controls, always, in the same two places. The roll is not one of them: it is
+ * made on the dice themselves, see `RollButton` in `Board`.
  *
  * Take/drop and clear-selection used to be *added* to this row, which on a
  * portrait phone wrapped it onto a second line: picking a checker up moved the
  * new-game button 52px down the screen, and putting it down moved it back. They
  * are not extra actions, though — they are what the first two slots mean at that
- * moment. Rolling and doubling are both impossible while a double is pending or
- * a checker is in hand, so the buttons standing in for them cost nothing:
+ * moment. Undoing and doubling are both impossible while a double is pending,
+ * and doubling is while a checker is in hand, so the buttons standing in for them
+ * cost nothing:
  *
- *   slot 1 — Roll, or Take while a double is yours to answer, or Undo while
- *            your dice are being played.
+ *   slot 1 — Undo, or Take while a double is yours to answer.
  *   slot 2 — Double, or Drop for that same answer, or Cancel while holding.
- *   slot 3 — auto-roll, which is a setting and never changes.
+ *
+ * Undo keeps slot 1 while there is nothing to undo, rather than letting Double
+ * slide into it: that is where Roll stood for as long as there was a button for
+ * it, and a thumb that still goes there must not find the one action that cannot
+ * be taken back.
  */
 export const TurnControls = ({ controls }: { controls: ButtonControls }) => {
-  const { allowed, selectedFrom, autoRoll, setAutoRoll, rollDice, double, undo, respond, clearSelection } = controls;
-  /** It is this player's move and they have rolled — the dice are being played. */
-  const isMoving = allowed.moves.length > 0;
+  const { allowed, selectedFrom, double, undo, respond, clearSelection } = controls;
 
   return (
     <>
@@ -62,15 +56,13 @@ export const TurnControls = ({ controls }: { controls: ButtonControls }) => {
         <Slot onClick={() => respond(true)} className="bg-positive text-positive-fg hover:bg-positive-hover">
           Prendre
         </Slot>
-      ) : isMoving ? (
+      ) : (
         // Slot 1 and not slot 2, where "Annuler" puts a held checker down: the
         // tap that puts it down and a second tap on the same spot would otherwise
-        // take back a move nobody asked to lose. Here the slot turns back into
-        // a disabled Roll the moment the last die is played, so a hurried double
-        // tap stops at the end of the turn.
+        // take back a move nobody asked to lose.
         //
-        // Standing from the roll on, disabled until there is something to take
-        // back, so the button does not appear under the thumb mid-turn. "Défaire"
+        // Always standing, disabled until there is something to take back, so the
+        // button does not appear under the thumb mid-turn. "Défaire"
         // rather than "Annuler", which is already slot 2's word for a different
         // thing; the spoken name leads with the visible one, as there.
         <Slot
@@ -81,32 +73,7 @@ export const TurnControls = ({ controls }: { controls: ButtonControls }) => {
         >
           Défaire
         </Slot>
-      ) : (
-        <Slot onClick={rollDice} disabled={!allowed.roll} className="text-base">
-          Lancer
-        </Slot>
       )}
-
-      <Checkbox checked={autoRoll} onChange={setAutoRoll} label="Lancer auto">
-        {/*
-         * A phone drops the word rather than the row. The three controls need
-         * 342px and a 360px screen offers the row 328, so it wrapped onto a
-         * second line there and cost the board 52px that `index.css` had not
-         * reserved — the same 52px the three fixed slots above were introduced to
-         * stop moving. At 375px it fit by a single pixel, which is not a fit: it
-         * is the system font's metrics agreeing with us on the phones we happened
-         * to measure.
-         *
-         * "Lancer" is the button immediately to the left, so the shorter form
-         * loses nothing a player can see. This is two spans rather than one
-         * element moved by CSS, which the dice deliberately are not — but the
-         * rule there is about a control a screen reader would find twice, and
-         * there is one input and one name here whatever CSS shows: `label` above
-         * pins it to the full phrase.
-         */}
-        <span className="max-sm:hidden">Lancer auto</span>
-        <span className="hidden max-sm:inline">Auto</span>
-      </Checkbox>
 
       {allowed.respond ? (
         <Slot onClick={() => respond(false)} className="bg-danger text-danger-fg hover:bg-danger-hover">
@@ -130,10 +97,9 @@ export const TurnControls = ({ controls }: { controls: ButtonControls }) => {
           Annuler
         </Slot>
       ) : (
-        // Tinted, not filled. Rolling is what a turn is made of and doubling is a
-        // stake raised a few times a match, which cannot be taken back once offered
-        // — at the same weight as Roll, a slot away from it, the rare irreversible
-        // action looked like the everyday one.
+        // Tinted, not filled. Doubling is a stake raised a few times a match, which
+        // cannot be taken back once offered: filled, the rare irreversible action
+        // looked like the everyday one.
         <Slot
           onClick={double}
           disabled={!allowed.double}

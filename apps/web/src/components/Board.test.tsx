@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { BAR, createInitialState, OFF, type GameState, type Player } from '@backgammon/core';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { allowedFor, BAR, createInitialState, OFF, type GameState, type Player } from '@backgammon/core';
+import { NOTHING_ALLOWED } from '@/seat';
 import { Board, type BoardControls } from './Board';
 
 const bearingOffState = (turn: Player): GameState => {
@@ -20,6 +21,8 @@ const bearingOffState = (turn: Player): GameState => {
 const controlsFor = (you: Player, overrides: Partial<BoardControls> = {}): BoardControls => ({
   state: bearingOffState(you),
   you,
+  allowed: NOTHING_ALLOWED,
+  rollDice: vi.fn(),
   selectableFroms: [you === 'white' ? 2 : 21],
   selectedFrom: you === 'white' ? 2 : 21,
   targets: [OFF],
@@ -363,5 +366,87 @@ describe('Board — what it says out loud', () => {
     );
 
     expect(screen.getByLabelText(/^barre,.*vous tenez le pion à faire entrer/)).toBeDefined();
+  });
+});
+
+describe('the roll, made on the dice', () => {
+  afterEach(() => vi.useRealTimers());
+
+  /** The controls of a seat with nothing in hand, allowed what the referee allows it. */
+  const seatControls = (state: GameState, you: Player, overrides: Partial<BoardControls> = {}) =>
+    controlsFor(you, {
+      state,
+      allowed: allowedFor(state, you),
+      selectableFroms: [],
+      selectedFrom: null,
+      targets: [],
+      ...overrides,
+    });
+  const toRoll = createInitialState('white');
+  const rolled: GameState = { ...toRoll, phase: 'moving', roll: [3, 1], remaining: [3, 1] };
+  const button = () => screen.getByRole('button', { name: 'Lancer les dés' });
+  const columnOf = (el: HTMLElement) =>
+    Array.from(document.querySelector('.board-frame')?.children ?? []).findIndex((column) => column.contains(el));
+
+  it('throws the blank dice lying in your half', () => {
+    const rollDice = vi.fn();
+    render(<Board controls={seatControls(toRoll, 'white', { rollDice })} />);
+
+    expect(button().querySelectorAll('[data-face="blank"]')).toHaveLength(2);
+    expect(columnOf(button())).toBe(2);
+    fireEvent.click(button());
+    expect(rollDice).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the last throw of the other player on the table while yours waits', () => {
+    const theirs: GameState = { ...bearingOffState('black'), roll: [4, 2], remaining: [2] };
+    const { rerender } = render(<Board controls={seatControls(theirs, 'white')} />);
+    const yours: GameState = { ...theirs, turn: 'white', phase: 'rolling', roll: null, remaining: [] };
+    rerender(<Board controls={seatControls(yours, 'white')} />);
+
+    expect(columnOf(screen.getByLabelText('dés du dernier lancer'))).toBe(0);
+    expect(columnOf(button())).toBe(2);
+    expect(button().getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('is out of play, and does nothing, when the roll is not yours', () => {
+    const rollDice = vi.fn();
+    render(<Board controls={seatControls(toRoll, 'black', { rollDice })} />);
+
+    expect(button().getAttribute('aria-disabled')).toBe('true');
+    expect(button().tabIndex).toBe(-1);
+    fireEvent.click(button());
+    expect(rollDice).not.toHaveBeenCalled();
+  });
+
+  it('keeps the focus through the roll, so the next one is the same key', () => {
+    const { rerender } = render(<Board controls={seatControls(toRoll, 'white')} />);
+    const before = button();
+    before.focus();
+    rerender(<Board controls={seatControls(rolled, 'white')} />);
+    expect(document.activeElement).toBe(before);
+  });
+
+  it('takes the second half of a double tap, then lets go of the points under it', () => {
+    vi.useFakeTimers();
+    const { rerender } = render(<Board controls={seatControls(toRoll, 'white')} />);
+    fireEvent.click(button());
+    rerender(<Board controls={seatControls(rolled, 'white')} />);
+    expect(button().classList.contains('pointer-events-auto')).toBe(true);
+
+    act(() => void vi.advanceTimersByTime(500));
+    expect(button().classList.contains('pointer-events-auto')).toBe(false);
+  });
+
+  it('gives each player of a shared seat the dice on their own side', () => {
+    const playable = () =>
+      screen
+        .getAllByRole('button', { name: /^lancer les dés des (blancs|noirs)$/i })
+        .filter((b) => b.getAttribute('aria-disabled') === null)
+        .map(columnOf);
+    const { rerender } = render(<Board controls={seatControls(toRoll, 'white', { shared: true })} />);
+    expect(playable()).toEqual([2]);
+    rerender(<Board controls={seatControls(createInitialState('black'), 'black', { shared: true })} />);
+    expect(playable()).toEqual([0]);
   });
 });

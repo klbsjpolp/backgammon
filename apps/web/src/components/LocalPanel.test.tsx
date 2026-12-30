@@ -102,7 +102,7 @@ describe('LocalPanel', () => {
     // Your own offer: named as yours, and without the stake — you are not the
     // one deciding about it.
     expect(screen.getByText(/vous proposez un doublement$/i, { ignore: '.sr-only' })).toBeDefined();
-    expect(screen.queryByRole('button', { name: /prendre/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^prendre$/i })).toBeNull();
   });
 
   it('announces the final result', () => {

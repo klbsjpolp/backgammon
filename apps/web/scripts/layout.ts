@@ -112,8 +112,7 @@ const main = async (): Promise<void> => {
 
       const states: [string, () => Promise<void>][] = [
         ['start', async () => {}],
-        // Exact, because "Lancer auto" is a checkbox label right beside it.
-        ['rolled', () => page.getByRole('button', { name: 'Lancer', exact: true }).click()],
+        ['rolled', () => page.getByRole('button', { name: 'Lancer les dés' }).click()],
       ];
       for (const [state, reach] of states) {
         await reach();

@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { BAR, createInitialState, type GameState, type Rng } from '@backgammon/core';
-import { NO_PLAY_HOLD_MS } from '@/lib/noPlay';
-import { SAVED_GAME_STORAGE_KEY, saveGame, SHARED_GAME_STORAGE_KEY } from '@/lib/savedGame';
+import { createInitialState, type Rng } from '@backgammon/core';
+import { SAVED_GAME_STORAGE_KEY } from '@/lib/savedGame';
 import { riggedDice } from '@/testing/localGame';
 import { useSeat } from '@/useSeat';
 import { HANDOVER_MS, useSharedGame } from '@/useSharedGame';
@@ -66,26 +65,6 @@ describe('useSharedGame', () => {
     handOver();
     act(() => result.current.respond(false));
     expect(result.current.state.phase).toBe('gameOver');
-  });
-
-  it('keeps rolling automatically when neither player can enter', () => {
-    // Both on the bar against a closed board: every roll goes unplayed.
-    const base = createInitialState('white');
-    const points = Array.from({ length: 24 }, (_, i) => (i < 6 ? 2 : i >= 18 ? -2 : 0));
-    points[8] = 2;
-    points[15] = -2;
-    const shutOut: GameState = { ...base, board: { points, bar: { white: 1, black: 1 }, off: { white: 0, black: 0 } } };
-    saveGame(shutOut, SHARED_GAME_STORAGE_KEY);
-    const { result } = renderHook(() => useSharedTable({ rng: riggedDice(6, 5) }));
-    act(() => result.current.setAutoRoll(true));
-    const rollers: unknown[] = [];
-    for (let i = 0; i < 4; i++) {
-      handOver();
-      act(() => vi.advanceTimersByTime(NO_PLAY_HOLD_MS));
-      rollers.push(result.current.state.noPlay?.player);
-    }
-    expect(rollers).toEqual(['white', 'black', 'white', 'black']);
-    expect(result.current.selectableFroms).not.toContain(BAR);
   });
 
   it('is saved apart from the game against the AI', () => {

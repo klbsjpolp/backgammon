@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createInitialState, type GameState, type Player } from '@backgammon/core';
+import { NOTHING_ALLOWED } from '@/seat';
 import { BOARD_FLIP_STORAGE_KEY, BoardFlipContext, useStoredBoardFlip, type BoardFlip } from '@/boardFlip';
 import { Board, type BoardControls } from '@/components/Board';
 import { BoardFlipOptions } from '@/components/BoardFlipOptions';
@@ -8,6 +9,8 @@ import { BoardFlipOptions } from '@/components/BoardFlipOptions';
 const controlsFor = (state: GameState, you: Player = 'white'): BoardControls => ({
   state,
   you,
+  allowed: NOTHING_ALLOWED,
+  rollDice: vi.fn(),
   selectableFroms: [],
   selectedFrom: null,
   targets: [],

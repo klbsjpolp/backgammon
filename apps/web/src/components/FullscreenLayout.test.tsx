@@ -56,12 +56,11 @@ describe('the fullscreen layout', () => {
     render(<App />);
 
     // Windowed, both are outside the board — that is the layout every other test sees.
-    expect(boardFit().contains(screen.getByRole('button', { name: /^lancer$/i }))).toBe(false);
+    expect(boardFit().contains(screen.getByRole('button', { name: /^doubler$/i }))).toBe(false);
 
     await enterFullscreen();
 
-    expect(boardFit().contains(screen.getByRole('button', { name: /^lancer$/i }))).toBe(true);
-    expect(boardFit().contains(screen.getByRole('checkbox', { name: 'Lancer auto' }))).toBe(true);
+    expect(boardFit().contains(screen.getByRole('button', { name: /^doubler$/i }))).toBe(true);
     expect(boardFit().contains(screen.getByText(/doit lancer/i, { ignore: '.sr-only' }))).toBe(true);
   });
 
@@ -69,7 +68,7 @@ describe('the fullscreen layout', () => {
     render(<App />);
     await enterFullscreen();
     const band = () => boardFit().lastElementChild as HTMLElement;
-    expect(band().contains(screen.getByRole('button', { name: /^lancer$/i }))).toBe(true);
+    expect(band().contains(screen.getByRole('button', { name: /^doubler$/i }))).toBe(true);
     expect(band().classList.contains('justify-end')).toBe(false);
 
     fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
@@ -148,19 +147,19 @@ describe('the fullscreen layout', () => {
 
     expect(boardFit().contains(newGame())).toBe(true);
     expect(newGame().parentElement?.contains(result())).toBe(false);
-    expect(screen.queryByRole('button', { name: /^lancer$/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^doubler$/i })).toBeNull();
   });
 
   it('puts everything back when fullscreen is left', async () => {
     render(<App />);
     await enterFullscreen();
-    expect(boardFit().contains(screen.getByRole('button', { name: /^lancer$/i }))).toBe(true);
+    expect(boardFit().contains(screen.getByRole('button', { name: /^doubler$/i }))).toBe(true);
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Quitter le plein écran' }));
     });
 
-    expect(boardFit().contains(screen.getByRole('button', { name: /^lancer$/i }))).toBe(false);
+    expect(boardFit().contains(screen.getByRole('button', { name: /^doubler$/i }))).toBe(false);
     expect(screen.getByText(/faites glisser un pion/i)).toBeDefined();
     expect(screen.getAllByTestId('app-version')).toHaveLength(1);
   });

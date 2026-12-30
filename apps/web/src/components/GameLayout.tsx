@@ -32,8 +32,8 @@ export const PlayHint = ({ you }: { you: Player | null }) => {
   const sides = useSideNames();
   return (
     <>
-      {you && `Vous jouez les ${sides[you].many}. `}Faites glisser un pion là où il va, ou cliquez-le puis sa
-      destination.
+      {you && `Vous jouez les ${sides[you].many}. `}Cliquez les dés pour les lancer. Faites glisser un pion là où il va,
+      ou cliquez-le puis sa destination.
       <ShortcutHint />
     </>
   );
@@ -62,7 +62,10 @@ const FullscreenBand = ({ status, controls }: Pick<GameLayoutProps, 'status' | '
         // The three widths below stop short of the trays' column, so they are laid
         // out from the end it is not at.
         flip.x && 'justify-end',
-        'pointer-events-none absolute inset-x-0 top-1/2 flex items-center gap-board-gutter px-board-pad',
+        // Above the dice, which are `z-10`: the roll button pads its dice out to a
+        // touch target, and on a short window that reaches down over this panel —
+        // over "Doubler", for the seat whose dice are on the controls' side.
+        'pointer-events-none absolute inset-x-0 top-1/2 z-20 flex items-center gap-board-gutter px-board-pad',
         // Lowered by half a die and half the gap above it: the dice are drawn by
         // `Board` over the roller's half, and they and the panel under them are
         // one unit centred in the band — see `--spacing-board-die-lift`, which
@@ -150,9 +153,9 @@ export const GameLayout = ({ status, board, controls, hint }: GameLayoutProps) =
  * One group of buttons: a centred wrapping row in portrait, and one column in the
  * landscape sidebar. It was a two-up grid there, from when take/drop and
  * clear-selection were rows of their own and a single stack ran out of height; the
- * three controls are three slots now, and half of an 11rem sidebar was too narrow
- * for "Lancer auto", which read "Lanc…". Fullscreen keeps the two-up grid on a
- * window that short, because the band it is drawn in has no height for three rows.
+ * controls are two slots now, and a column gives each the sidebar's full width.
+ * Fullscreen keeps the two-up grid on a window that short, because the band it is
+ * drawn in has no height for two rows.
  */
 export const ControlRow = ({ className, children }: { className?: string; children: React.ReactNode }) => (
   <div
@@ -206,7 +209,6 @@ export const Controls = ({ primary, danger }: { primary: React.ReactNode; danger
        * phone, because it is no longer allowed to become 96. It used to wrap at
        * 360px and under, which is 52px the board had already been promised —
        * the page then scrolled by exactly that on every screen of the game.
-       * The controls that give when it is tight are named in `TurnControls`.
        */}
       <ControlRow className="col-start-2 col-end-3 row-start-1 w-full max-sm:col-start-1 max-sm:col-end-4 max-sm:flex-nowrap compact:col-start-1 compact:col-end-4 compact:row-start-1 fullscreen:w-auto fullscreen:flex-nowrap">
         {primary}

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { allowedFor, createInitialState, playAction, type Action, type GameState, type Player } from '@backgammon/core';
 import { riggedDice } from '@/testing/localGame';
@@ -27,8 +27,6 @@ const ONE_PLAYED = after([{ type: 'move', from: 7, to: 4, die: 3 }], ROLLED);
 const DOUBLED = after([{ type: 'offerDouble' }]);
 
 describe('useSeat', () => {
-  afterEach(() => vi.useRealTimers());
-
   it('has no controls without a seat', () => {
     const { result } = renderHook(() => useSeat(null));
     expect(result.current).toBeNull();
@@ -100,21 +98,5 @@ describe('useSeat', () => {
     rerender({ seat: seatAt(createInitialState('white')) });
     rerender({ seat: seatAt(ROLLED) });
     expect(result.current!.selectedFrom).toBeNull();
-  });
-
-  it('rolls by itself once auto-roll is on, and only on its own turn', () => {
-    vi.useFakeTimers();
-    const mine = seatAt(createInitialState('white'), 'white');
-    const theirs = seatAt(createInitialState('white'), 'black');
-
-    const { result: me } = renderHook(() => useSeat(mine));
-    const { result: them } = renderHook(() => useSeat(theirs));
-    act(() => me.current!.setAutoRoll(true));
-    act(() => them.current!.setAutoRoll(true));
-    act(() => void vi.advanceTimersByTime(1000));
-
-    expect(me.current!.autoRoll).toBe(true);
-    expect(mine.submit).toHaveBeenCalledWith({ type: 'roll' });
-    expect(theirs.submit).not.toHaveBeenCalled();
   });
 });
