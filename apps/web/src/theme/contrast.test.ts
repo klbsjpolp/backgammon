@@ -154,6 +154,12 @@ describe.each(THEMES.map((theme) => theme.id))('%s', (id) => {
     }
   });
 
+  // A die waiting to be thrown wears this ring as its rim, and it lies on the felt
+  // as well as on the points.
+  it('--pick-strong is legible on the felt', () => {
+    expect(contrast(vars['pick-strong'], vars.felt)).toBeGreaterThanOrEqual(MIN_NON_TEXT_CONTRAST);
+  });
+
   // Catches the inversion a light theme invites: --pick-strong marks the point
   // you actually picked, so it cannot be the fainter of the two. On a dark board
   // that means lighter, on a light board darker, and only the ratio says which.
@@ -183,8 +189,8 @@ describe.each(THEMES.map((theme) => theme.id))('%s', (id) => {
   });
 
   // WCAG exempts a disabled control from contrast because nobody can act on it,
-  // but a player reads ahead: a greyed "Lancer" is still where the roll will be
-  // and what it will say, and a label that has faded to a smudge says neither.
+  // but a player reads ahead: a greyed "Doubler" is still where the offer will
+  // be and what it will say, and a label that has faded to a smudge says neither.
   it('a disabled control keeps its label legible', () => {
     const label = contrast(vars['disabled-fg'], vars.disabled);
     expect(`disabled-fg on disabled: ${label.toFixed(2)}`).toBe(

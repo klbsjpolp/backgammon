@@ -5,16 +5,14 @@ export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement>;
 
 /**
  * What every control in a row shares: min-h-11 keeps them all at the ~44px
- * touch target phones need, and the rest is what makes them line up. Anything
- * that sits beside a button — see {@link Checkbox} — builds on this, so the
- * touch-target rule has one place to change.
+ * touch target phones need, and the rest is what makes them line up.
  */
 /**
  * `whitespace-nowrap` because a control's height is a reservation the board has
  * already been promised, not a consequence of its label: "Nouvelle partie" broke
  * onto two lines at 344px and grew its row from 44px to 56, and the page scrolled
- * by exactly that. A label that does not fit is one to shorten — see the
- * auto-roll checkbox, which does — not one to wrap.
+ * by exactly that. A label that does not fit is one to shorten, not one
+ * to wrap.
  */
 export const CONTROL_BASE =
   'inline-flex min-h-11 touch-manipulation items-center justify-center whitespace-nowrap text-sm font-semibold transition select-none';
@@ -31,8 +29,6 @@ export const Button = ({ className, ...props }: ButtonProps) => (
       'disabled:cursor-not-allowed disabled:bg-disabled disabled:text-disabled-fg disabled:ring-0',
       // Pressed as the finger lands, not when it lifts — a phone has no hover, so
       // this is the only sign the tap arrived until the action it causes shows up.
-      // Not in `CONTROL_BASE`: a checkbox label shrinking under the finger is a
-      // row of text flinching, not a key going down.
       'enabled:active:scale-[0.97] enabled:active:duration-75',
       className,
     )}

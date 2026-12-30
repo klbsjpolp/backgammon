@@ -43,9 +43,6 @@ export const useSharedGame = ({ rng = Math.random }: { rng?: Rng } = {}): LocalG
     return () => clearTimeout(t);
   }, [settledOn, you]);
 
-  // The rest between players is also what restarts auto-roll when two rolls in a
-  // row cannot be played: without it "may roll" would go from true to true, and
-  // the timer keyed on it would never be set again.
   const allowed = useMemo(
     () => (settledOn === you ? allowedFor(state, you) : NOTHING_ALLOWED),
     [state, you, settledOn],

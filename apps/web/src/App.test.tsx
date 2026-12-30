@@ -33,7 +33,7 @@ describe('App', () => {
 
   it('rolls into the moving phase', async () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /^lancer$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^lancer les dés( des blancs)?$/i }));
     expect(await screen.findByText(/doit jouer/i, { ignore: '.sr-only' })).toBeDefined();
   });
 
@@ -43,7 +43,7 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: /^en ligne$/i }));
     // Online opens on its room picker — no socket until a room is created or joined.
     expect(screen.getByLabelText('Code du salon')).toBeDefined();
-    expect(screen.queryByRole('button', { name: /^lancer$/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^lancer les dés( des blancs)?$/i })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /^contre l'ia$/i }));
     expect(screen.getAllByLabelText(/^flèche \d+,/)).toHaveLength(24);
@@ -51,7 +51,7 @@ describe('App', () => {
 
   it('keeps the game against the AI across a trip online and back', async () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /^lancer$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^lancer les dés( des blancs)?$/i }));
     await screen.findByText(/doit jouer/i, { ignore: '.sr-only' });
     const dice = screen.getByLabelText('dés').textContent;
 
@@ -65,7 +65,7 @@ describe('App', () => {
   it('opens again on the game two people were sharing', async () => {
     const first = render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Local' }));
-    fireEvent.click(screen.getByRole('button', { name: /^lancer$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^lancer les dés( des blancs)?$/i }));
     expect(await screen.findByText('Blanc doit jouer', { ignore: '.sr-only' })).toBeDefined();
     first.unmount();
 
@@ -113,7 +113,7 @@ describe('App', () => {
     const before = render(<App />);
     await screen.findByTestId('update-banner');
     fireEvent.click(screen.getByRole('button', { name: mode }));
-    fireEvent.click(screen.getByRole('button', { name: /^lancer$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^lancer les dés( des blancs)?$/i }));
     await screen.findByText(/doit jouer/i, { ignore: '.sr-only' });
 
     // What is in storage as the reload starts is what it will restore.

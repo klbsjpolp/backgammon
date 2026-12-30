@@ -18,6 +18,7 @@ take, drop, respond); use those names in code and prose rather than their synony
 | --------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `evaluateBoard`, the cube, AI strength  | **AI** (and its sub-sections)                                                                  |
 | what a guest may send or trust, schemas | **Trust boundaries**, **One referee for every seat**, **Online / realtime-infra integration**  |
+| rolling, the blank dice                 | **The roll is made on the dice**                                                               |
 | no-play rolls, sole moves, undo         | **A roll nobody can play**, **The move that has nothing to decide**, **Taking a checker back** |
 | checker animation, drag, trays          | **Checkers that travel**, **Checkers you can pick up**, **Checkers put away, not counted**     |
 | layout, `--pt`, header, full screen     | **Phone layout**, **Full screen**, **Nothing on the page moves during a game**                 |

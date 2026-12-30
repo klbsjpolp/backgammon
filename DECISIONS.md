@@ -313,22 +313,20 @@ its edge. Fading them was the other candidate and was rejected for a smaller ver
 the same reason, plus one of its own: faded already means _spent_, which is the one
 thing these dice are not.
 
-And the answer to them **waits**. `NO_PLAY_HOLD_MS` is 1.5s, and it is the delay both
-of the automatic rolls take when a roll has just gone unplayed: the AI's reply, and an
-auto-roll for the player who asked not to be asked. Without it the pause is the AI's
-usual 600ms think time or auto-roll's 300ms, which is not enough time to look down at
-the dice cell and back. The hold is presentation only — the guard inside `roll` is what
-makes both safe — and it costs nothing in the ordinary case, because a roll that could
+And the answer to them **waits**. `NO_PLAY_HOLD_MS` is 1.5s, and it is the delay the
+AI's reply takes when a roll has just gone unplayed. Without it the pause is the AI's
+usual 600ms think time, which is not enough time to look down at
+the dice cell and back. The hold is presentation only, and it costs nothing in the ordinary case, because a roll that could
 be played never enters it.
 
 It does fire a second time when a cube exchange interrupts that beat, and it is left
 that way on purpose. Dance, opponent doubles, you take: the hold is unanswered
-throughout, so the automatic roll after the take waits 1.5s again rather than the
-usual 600ms or 300ms. Removing it needs the UI to remember that this record's hold
+throughout, so the AI's roll after the take waits 1.5s again rather than the
+usual 600ms. Removing it needs the UI to remember that this record's hold
 has already been served, because no reading of the state distinguishes the two
 moments — the cube is the only field that differs, and a test on it is wrong whenever
-the cube was already the dancer's before the dance. That memory would have to live in
-two hooks, compare records by value rather than identity (online every frame is
+the cube was already the dancer's before the dance. That memory would have to
+compare records by value rather than identity (online every frame is
 re-parsed), and clear itself when the episode ends — and online it would be fed by
 broadcast frames that can repeat or resync, so it would be least reliable exactly
 where it is hardest to reason about. Against ~900ms, once, in a sequence that needs a
@@ -597,6 +595,34 @@ the two clicks and replaces the board without anything having moved; that double
 click does nothing, and the clicks it was made of have already selected the point, so
 the destination is one click away.
 
+## The roll is made on the dice
+
+Doubling was too hard to do. It is only allowed before the roll, and auto-roll rolled 300ms into the turn without asking whether there was a cube to turn: to double you had to remember to
+untick it a turn ahead. The convenience was paid for with the one decision a turn opens with.
+
+Rolling by itself only when the player _cannot_ double would have kept the setting and lost no decision. But a cube in
+the middle can be turned by either player, so for most of most games the box would have been ticked and done nothing,
+which reads as broken. Auto-roll is gone instead, and the roll it was saving is cheaper: two blank dice lie in your
+half of the board, where the throw is about to land, and pressing them throws them. A turn opens on two things to
+press, the dice or `Doubler`, and neither has a clock on it.
+
+- **The blanks do not take the place of the last throw.** It stays on the table until the next one lands, which is how
+  you see what the opponent played, or that they could not. That is always the other half of the board, so both fit.
+- **They wear the rim of a point you may pick from**, for the same meaning. In a checker's colours alone they passed for
+  decoration, and dashed is already a roll nobody could play.
+- **The button is wider than the dice.** A phone draws a die between 16 and 31px, so the target is padded to 44px. In
+  fullscreen that reaches down over the controls on a short window, so the band is stacked above it.
+- **It goes on taking taps for 400ms after the roll.** The dice lie over the points, and the second half of a double tap
+  went to the checker underneath and picked it up.
+- **It is never unmounted**, only put out of play the way a point is. `Lancer` and `Défaire` were one element with two
+  labels, so a keyboard kept its place across a roll; a button that left with its roll would have dropped the focus on
+  the page every turn.
+
+`Doubler` stays where it was, and `Défaire` holds the first slot even with nothing to take back. Closing the row up would
+have put the one action that cannot be undone exactly where the thumb had learnt to roll. What it costs is that nothing
+on a phone says "Lancer" in words any more but the status line: the hint that explains the dice is shown where there is
+room for a hint.
+
 ## Accessibility
 
 The board was a grid of 27 buttons that all announced the same way and all sat in
@@ -707,8 +733,8 @@ Three cases, all CSS-only (no resize observers, no JS breakpoints):
   into a column _beside_ the board instead of under it, where they used to sit below the
   fold and under the thumb rest. The primary buttons are one column there: they were a
   two-up grid while take/drop and clear-selection were rows of their own, but the controls
-  have been three fixed slots since, and half a sidebar cut "Lancer auto" to "Lanc…" on an
-  iPhone 15 Pro Max. The hint line is dropped.
+  have been fixed slots since, and half a sidebar was too narrow for the longest of them on
+  an iPhone 15 Pro Max. The hint line is dropped.
 - **Anything roomier**: unchanged — `--pt` caps at the original 40px.
 
 `--pt` is only ever as large as the room left over, so every fixed thing on the page is
@@ -854,11 +880,9 @@ to play on a phone:
   375px is the tell. It fit by **one pixel**, which is not fitting; it is the system font's
   metrics agreeing with us on the handset we happened to measure, and the same row on a
   phone whose font is a hair wider was already broken. So the row is now `flex-nowrap` on a
-  phone and the 44px is true by construction, the auto-roll checkbox says "Auto" there
-  rather than "Lancer auto" (the word is the button immediately to its left, and dropping it
-  buys 57px), and it is the checkbox that shrinks and ellipsises if a font still runs long —
-  never the two buttons beside it, whose slot width is what keeps them from sliding under a
-  thumb already on its way down. `CONTROL_BASE` carries `whitespace-nowrap` for the same
+  phone and the 44px is true by construction. The third control, the auto-roll checkbox, was
+  the one that gave when a font ran long; it has gone since (see "The roll is made on the
+  dice"), and the two buttons left fit with room over. `CONTROL_BASE` carries `whitespace-nowrap` for the same
   reason one step further out: "Nouvelle partie" broke onto two lines at 344px, and a
   control's height here is a promise made to the board rather than a consequence of its
   label.
@@ -1233,9 +1257,10 @@ buttons under the player's hand.
   frequent interaction in the game, and onto the control the two-tap confirmation
   exists to protect. They are not extra actions, though: **rolling and doubling are
   both impossible while a double is pending or a checker is in hand**, so they stand in
-  for those two buttons instead of joining them. The row is three controls at every
-  moment of every game — Roll or Take, Double or Cancel or Drop, and auto-roll — and
-  the two action slots hold a fixed width so a shorter label does not slide the row
+  for those two buttons instead of joining them. The row was three controls at every
+  moment of every game — Roll or Take, Double or Cancel or Drop, and auto-roll — and is
+  two now that the roll is made on the dice: Undo or Take, and Double or Cancel or Drop.
+  The two slots hold a fixed width so a shorter label does not slide the row
   sideways either. `TurnControls` owns all of it now, which is also how online play
   got the clear-selection button it never had.
 
@@ -1527,7 +1552,7 @@ there is nothing to lose there and a little edge definition to gain.
   the referee allows them, and `submit(action)`. `useLocalGame` hands the action
   to the referee in a state updater; online, the room has the host rule on it or
   relays it there, and has no seat until there is both a board and a colour.
-  `useSeat` builds every control from a seat — the selection, auto-roll, the
+  `useSeat` builds every control from a seat — the selection and the
   callbacks, each checked against `allowed` once — and `Board` and
   `TurnControls` take what it returns as one prop. What only one mode does stays
   in its hook: the AI's beats, the saved game, which seat reports the stats.
@@ -1877,16 +1902,12 @@ its `capitalize`: CSS title-cases every word, which is how an English headline i
 set and not a French sentence — `Noir Gagne Un Gammon`. The sentences capitalise
 their own first word now.
 
-French is longer, and the two places that costs something were already the
-places designed to give. `Contre l'IA` and `En ligne` are ~40px wider than
+French is longer, and the place that costs something was already the
+place designed to give. `Contre l'IA` and `En ligne` are ~40px wider than
 `vs AI` and `online`; the header row is nowrap with the title as the item that
 shrinks, so at 375px the heading truncates to `Bac…` — a title the browser tab
 still spells out in full, against a mode switch that has to stay on one line or
-the board loses ~36px it never gets back. And `Lancer auto` wraps to two lines
-in the landscape sidebar where `Auto-roll` held one. That one is free: the label
-is a `min-h-11` control (44px) and two lines of `text-xs`/`text-sm` are 40px, so
-the row does not grow — checked at 568 × 320, where the document is still
-exactly the height of the viewport.
+the board loses ~36px it never gets back.
 
 The one thing still not in French is what the relay says. A `close` frame's
 `reason` is shown as it arrives, because it is the server's word and not this
@@ -1984,9 +2005,7 @@ names them.
 The controls are the part that could not simply change hands. They keep their places and change their meaning, which
 is safe while the next meaning belongs to somebody else's screen. Here it is live at once — the slot that said
 `Doubler` says `Refuser`, and a double tap on it offered a double and dropped it, ending the game in one gesture. The
-seat therefore allows nothing for the first 500ms after it changes player. That rest also keeps auto-roll going:
-its timer is set when rolling becomes possible, and with both players shut out on the bar it would have stayed
-possible from one to the next, so the timer would never have been set again.
+seat therefore allows nothing for the first 500ms after it changes player.
 
 It is saved under its own key, so neither game on the device costs the other, and the mode is remembered with it: a
 reload that opened on the AI's board would have made the shared game look lost. Online is not reopened, since its

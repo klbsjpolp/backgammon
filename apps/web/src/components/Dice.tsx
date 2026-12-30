@@ -43,7 +43,8 @@ const PIPS: Record<number, readonly (readonly [number, number])[]> = {
 };
 
 interface Face {
-  value: number;
+  /** Null on a die not thrown yet: a blank face, waiting to be. */
+  value: number | null;
   /** Already spent on a checker move — drawn faded rather than dropped. */
   played: boolean;
   /**
@@ -87,13 +88,15 @@ const Die = ({ value, played, blocked, player, order }: Face & { order: number }
     player === 'white'
       ? ['fill-checker-light', 'stroke-checker-light-line', 'fill-checker-light-fg']
       : ['fill-checker-dark', 'stroke-checker-dark-line', 'fill-checker-dark-fg'];
+  const blank = value === null;
+  const rim = blank ? 10 : blocked ? 6 : 4;
   return (
     <svg
       viewBox="0 0 100 100"
       // The pips are decoration: what a reader needs is the list below, which says
       // what is *left* rather than making it count faded faces.
       aria-hidden="true"
-      data-face={value}
+      data-face={value ?? 'blank'}
       data-played={played}
       data-blocked={blocked ?? false}
       // The throw is played on mount, and a die only mounts when a roll lands:
@@ -101,7 +104,9 @@ const Die = ({ value, played, blocked, player, order }: Face & { order: number }
       // while spending one only re-renders the face it already has.
       style={{ animationDelay: `${order * LANDING_STAGGER_MS}ms` }}
       className={cn(
-        'die-roll shrink-0 transition-opacity',
+        'shrink-0 transition-opacity',
+        // A blank die has not been thrown, so it does not tumble in.
+        !blank && 'die-roll',
         played && 'opacity-40',
         // Drawn on the board, so sized by the board's unit like a checker —
         // see `--spacing-board-die`. A die sized by the text beside it stayed
@@ -144,14 +149,15 @@ const Die = ({ value, played, blocked, player, order }: Face & { order: number }
        * of the one line the whole mark is carried by.
        */}
       <rect
-        x={blocked ? 3 : 2}
-        y={blocked ? 3 : 2}
-        width={blocked ? 94 : 96}
-        height={blocked ? 94 : 96}
+        x={rim / 2}
+        y={rim / 2}
+        width={100 - rim}
+        height={100 - rim}
         rx="22"
-        strokeWidth={blocked ? 6 : 4}
+        strokeWidth={rim}
         strokeDasharray={blocked ? '14 10' : undefined}
-        className={cn(face, line)}
+        // The rim a pickable checker's point wears, for the same meaning: yours to act on.
+        className={cn(face, blank ? 'stroke-pick-strong' : line)}
       />
       {/*
        * The light on a moulded face, inset far enough to leave the rim alone: the
@@ -161,12 +167,24 @@ const Die = ({ value, played, blocked, player, order }: Face & { order: number }
        * reason — a pip shaded towards its face is a pip that reads as a smudge.
        */}
       <rect className="die-bevel" x="8" y="8" width="84" height="84" rx="16" fill={`url(#${bevel})`} />
-      {PIPS[value]?.map(([cx, cy], i) => (
+      {(blank ? [] : PIPS[value])?.map(([cx, cy], i) => (
         <circle key={i} cx={cx} cy={cy} r="10" className={pip} />
       ))}
     </svg>
   );
 };
+
+/**
+ * The dice before the throw, in the colour of the player about to make it. Two, since
+ * nobody knows yet whether it will be a double. Decoration: the button around them
+ * carries the name — see `RollButton` in `Board`.
+ */
+export const BlankDice = ({ player, className }: { player: Player; className?: string }) => (
+  <span className={cn('flex items-center leading-none', className)}>
+    <Die value={null} played={false} player={player} order={0} />
+    <Die value={null} played={false} player={player} order={1} />
+  </span>
+);
 
 /** A roll as the dice it is drawn with: four on doubles, since that is how many moves a double buys. */
 const facesOf = (roll: readonly [number, number]): number[] =>

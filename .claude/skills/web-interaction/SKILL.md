@@ -28,7 +28,7 @@ tree in some readers. DECISIONS.md → **Accessibility**.
 `TurnStatus` and `TurnControls` are common to `LocalPanel` and `OnlinePanel`. Don't write status text in a panel —
 that is exactly how the two drifted apart before. The same goes for every control: each game hook hands over a `Seat`
 (`seat.ts` — the state, the player, what the referee allows, and `submit(action)`), and `useSeat` builds the
-selection, auto-roll and the roll/double/undo/respond callbacks from it, checking each against `allowed` once. The
+selection and the roll/double/undo/respond callbacks from it, checking each against `allowed` once. The
 two games differ only behind `submit` — the referee in a state updater locally, the host or the relay online — so a
 new control goes in `useSeat` and is in both modes at once. `Board` and `TurnControls` take the controls as one prop;
 don't re-spell `allowed` into flags on the way.

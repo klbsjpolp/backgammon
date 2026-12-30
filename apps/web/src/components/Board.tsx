@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -20,19 +20,21 @@ import { outerChecker } from '@/lib/checkerStack';
 import { centreOf, flyChecker, FLIGHT_MS, HIT_DELAY_MS, HIT_FLIGHT_MS, type StopFlight } from '@/lib/checkerFlight';
 import { useBoardBand } from '@/boardBand';
 import { useBoardFlip, type BoardFlip } from '@/boardFlip';
-import { Dice, type Throw } from '@/components/Dice';
+import { BlankDice, Dice, type Throw } from '@/components/Dice';
 import { pendingNoPlay } from '@/lib/noPlay';
 import { useCheckerDrag, type CheckerDrag, type DragRelease } from '@/useCheckerDrag';
 import type { SeatControls } from '@/useSeat';
 
 /**
  * What the board reads off a seat's controls: the game as this player sees it,
- * and the checker in hand. The roll, cube and auto-roll are `TurnControls`'.
+ * the checker in hand, and the roll. The cube and undo are `TurnControls`'.
  */
 export type BoardControls = Pick<
   SeatControls,
   | 'state'
   | 'you'
+  | 'allowed'
+  | 'rollDice'
   | 'shared'
   | 'selectableFroms'
   | 'selectedFrom'
@@ -757,6 +759,67 @@ const BoardDice = ({ state, previous }: { state: GameState; previous: Throw | nu
   </div>
 );
 
+/**
+ * How long the roll button goes on taking taps after a roll, once it has nothing left
+ * to do with them. The dice lie over the points, so the second half of a double tap
+ * would otherwise land on the checker underneath and pick it up. A double tap is
+ * over within about 300ms.
+ */
+const ROLL_SHIELD_MS = 400;
+
+/**
+ * The roll, made on the dice: blank ones lie in the half the throw will land in, and
+ * pressing them throws them. The last throw stays where it is in the other half, so
+ * what the opponent played is still there to read.
+ *
+ * Always mounted, and out of play between rolls the way a point is. A button that left
+ * with its roll would take the keyboard's focus with it, every turn; this one keeps
+ * it, so the next roll is the same key again.
+ */
+const RollButton = ({
+  player,
+  label,
+  canRoll,
+  onRoll,
+}: {
+  player: Player;
+  label: string;
+  canRoll: boolean;
+  onRoll: () => void;
+}) => {
+  const [shielding, setShielding] = useState(false);
+  useEffect(() => {
+    if (!shielding || canRoll) return;
+    const timer = setTimeout(() => setShielding(false), ROLL_SHIELD_MS);
+    return () => clearTimeout(timer);
+  }, [shielding, canRoll]);
+
+  return (
+    <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center fullscreen:-translate-y-board-die-lift">
+      <button
+        type="button"
+        onClick={() => {
+          if (!canRoll) return;
+          setShielding(true);
+          onRoll();
+        }}
+        aria-label={label}
+        aria-disabled={canRoll ? undefined : true}
+        tabIndex={canRoll ? undefined : -1}
+        className={cn(
+          // A phone draws a die between 16 and 31px, so the target is padded out around the pair.
+          'flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-lg px-2 transition-transform',
+          (canRoll || shielding) && 'pointer-events-auto',
+          canRoll ? 'cursor-pointer hover:scale-110 active:scale-95' : 'cursor-default',
+        )}
+      >
+        {/* Hidden rather than removed: they are what gives the shield its width. */}
+        <BlankDice player={player} className={cn('board-dice gap-[0.18em] drop-shadow-md', !canRoll && 'invisible')} />
+      </button>
+    </div>
+  );
+};
+
 /** No checker has moved yet, so whatever was last thrown belongs to the game before. */
 const isOpening = (board: BoardState): boolean => {
   const opening = createInitialState('white').board;
@@ -784,6 +847,8 @@ export const Board = ({ controls }: { controls: BoardControls }) => {
   const {
     state,
     you,
+    allowed,
+    rollDice,
     shared = false,
     selectableFroms,
     selectedFrom,
@@ -821,6 +886,17 @@ export const Board = ({ controls }: { controls: BoardControls }) => {
   const live = state.roll && state.phase !== 'rolling';
   const roller = pendingNoPlay(state)?.player ?? (live ? state.turn : (previous?.player ?? state.turn));
   const diceHalf = roller === near ? 'right' : 'left';
+
+  const renderRoll = (player: Player) => (
+    <RollButton
+      player={player}
+      // A shared seat has one of these on each side, and two buttons of one name are one
+      // too many for whoever finds them by it.
+      label={shared ? `Lancer les dés des ${sides[player].many}` : 'Lancer les dés'}
+      canRoll={allowed.roll && you === player}
+      onRoll={rollDice}
+    />
+  );
 
   const renderPoint = (index: number, orientation: 'top' | 'bottom') => (
     <Point
@@ -894,6 +970,8 @@ export const Board = ({ controls }: { controls: BoardControls }) => {
           <div className="relative flex min-h-board-rows flex-col justify-between gap-board-gutter">
             <div className="flex gap-board-gutter">{top.slice(0, 6).map((i) => renderPoint(i, 'top'))}</div>
             <div className="flex gap-board-gutter">{bottom.slice(0, 6).map((i) => renderPoint(i, 'bottom'))}</div>
+            {/* Across the table there is only somebody to roll when the seat is shared. */}
+            {shared && renderRoll(far)}
             {diceHalf === 'left' && <BoardDice state={state} previous={previous} />}
           </div>
 
@@ -918,6 +996,7 @@ export const Board = ({ controls }: { controls: BoardControls }) => {
           <div className="relative flex min-h-board-rows flex-col justify-between gap-board-gutter">
             <div className="flex gap-board-gutter">{top.slice(6).map((i) => renderPoint(i, 'top'))}</div>
             <div className="flex gap-board-gutter">{bottom.slice(6).map((i) => renderPoint(i, 'bottom'))}</div>
+            {renderRoll(near)}
             {diceHalf === 'right' && <BoardDice state={state} previous={previous} />}
           </div>
 

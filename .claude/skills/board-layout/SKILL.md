@@ -54,7 +54,8 @@ Before and after any such change, check **three** cases — they are CSS-only, n
 - **The dice are drawn on the board**, laid over the middle of the roller's half — the right half for you, the
   left for the player across the table — at `size-board-die` (0.78 × `--pt`). They used to be a cell of the
   `Controls` grid placed per layout, which put them somewhere different on every screen and outside the board the
-  eye is on. The overlay takes no pointer events, so a checker under a die can still be picked up. Fullscreen
+  eye is on. The overlay takes no pointer events, so a checker under a die can still be picked up
+  — except the blank dice of a roll that is yours to make, which are the roll button. Fullscreen
   draws the status and buttons across that same middle, each one half wide (`w-board-half`), so there the dice
   and the panel under them are stacked as one unit centred in the band (`--spacing-board-die-lift`). They cost no height anywhere; do not give them a row of chrome back.
 - **Outside fullscreen the rows open apart by whatever the binding fit left over** (`--board-band`, capped at

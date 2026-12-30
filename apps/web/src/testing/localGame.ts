@@ -41,7 +41,7 @@ export const startFrom = (state: GameState) => saveGame(state);
  * The local game as `LocalPanel` plays it: the human's seat, the controls built
  * on it, and a new game. The hook's own tests go through this rather than the
  * seat's bare `submit`, because what they check is the human playing — a click,
- * a double click, auto-roll — and the controls are where that lives.
+ * a double click, a roll — and the controls are where that lives.
  */
 export const useLocalTable = (options?: LocalGameOptions) => {
   const { seat, newGame } = useLocalGame(options);

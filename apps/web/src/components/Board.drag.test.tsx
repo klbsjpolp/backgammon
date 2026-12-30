@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { BAR, createInitialState, OFF, type GameState, type Player } from '@backgammon/core';
+import { NOTHING_ALLOWED } from '@/seat';
 import { BoardFlipContext } from '@/boardFlip';
 import { Board, type BoardControls } from './Board';
 
@@ -122,6 +123,8 @@ const movingState = (): GameState => {
 const controlsFor = (overrides: Partial<BoardControls> = {}): BoardControls => ({
   state: movingState(),
   you: 'white' as Player,
+  allowed: NOTHING_ALLOWED,
+  rollDice: vi.fn(),
   selectableFroms: [5],
   selectedFrom: null,
   targets: [],
@@ -441,6 +444,8 @@ const PlayableBoard = () => {
   const controls: BoardControls = {
     state,
     you: 'white',
+    allowed: NOTHING_ALLOWED,
+    rollDice: vi.fn(),
     selectableFroms: [5],
     selectedFrom: 5,
     targets: [2],
