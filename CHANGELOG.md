@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [1.15.0](https://github.com/klbsjpolp/backgammon/compare/v1.14.3...v1.15.0) (2026-12-30)
+
+### Features
+
+* **web:** roll by pressing the dice, and drop auto-roll ([03ef14c](https://github.com/klbsjpolp/backgammon/commit/03ef14c99d53c6aea72ef327b155816b106b62fa))
+
+### Bug Fixes
+
+* **web:** keep the header's panels above the fullscreen band ([6914eed](https://github.com/klbsjpolp/backgammon/commit/6914eedaedee37593d2c785168e20a2922d306bb))
+
 ## [1.14.3](https://github.com/klbsjpolp/backgammon/compare/v1.14.2...v1.14.3) (2026-12-29)
 
 ## [1.14.2](https://github.com/klbsjpolp/backgammon/compare/v1.14.1...v1.14.2) (2026-12-29)
