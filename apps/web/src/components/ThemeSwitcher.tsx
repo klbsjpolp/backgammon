@@ -88,7 +88,9 @@ export const ThemeSwitcher = () => {
         ref={setPanel}
         hidden={!open}
         className={cn(
-          'absolute top-full inset-x-0 z-10 mx-auto mt-2 w-max max-w-full',
+          // Above the fullscreen band, `z-20` and later in the page: on a small window the
+          // panel reaches down over it.
+          'absolute top-full inset-x-0 z-30 mx-auto mt-2 w-max max-w-full',
           // A landscape phone spreads the row edge to edge with the switches on
           // the right, so centred would open the panel over the middle of the
           // board, a long way from the swatch that opened it.
