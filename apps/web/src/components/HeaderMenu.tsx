@@ -97,8 +97,8 @@ export const HeaderMenu = ({ onSlotChange }: HeaderMenuProps) => {
         hidden={!open}
         className={cn(
           // `w-max`, or it would be shrunk to the trigger it hangs off, and the labels cut.
-          // Above the dice, which are `z-10` and later in the page.
-          'absolute top-full right-0 z-20 mt-2 flex w-max flex-col items-stretch gap-2 rounded-lg bg-surface p-2',
+          // Above the dice and the fullscreen band, `z-10` and `z-20` and both later in the page.
+          'absolute top-full right-0 z-30 mt-2 flex w-max flex-col items-stretch gap-2 rounded-lg bg-surface p-2',
           'shadow-lg ring-1 ring-line',
         )}
       >
